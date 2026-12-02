@@ -403,7 +403,8 @@
         : el('span', { style: 'color:var(--verified)' }, `All copies complete on ${Object.keys(k.servers || {}).length || 1} server${Object.keys(k.servers || {}).length === 1 ? '' : 's'}. `),
         `Checked ${ago(k.at)}${k.repaired ? `, repaired ${k.repaired} pieces` : ''}. `);
     } else safety.append('Copies have not been checked yet. ');
-    safety.append(cp ? `Catalog backed up to TapeRelay ${ago(cp.at)}.` : 'Catalog not backed up yet.');
+    const rf = s.checkpoint?.restoredFrom;
+    safety.append(cp ? `Catalog backed up to TapeRelay ${ago(cp.at)}.` : rf ? `Catalog restored from its TapeRelay backup ${ago(rf.at)}; it backs up again after the next change.` : 'Catalog not backed up yet.');
     const feed = $('#feed'); feed.replaceChildren();
     for (const ev of [...s.events].reverse().slice(0, 30)) feed.append(el('li', {}, el('time', {}, new Date(ev.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })), describe(ev)));
     if (!s.events.length) feed.append(el('li', { class: 'muted' }, 'Uploads, downloads and deletes show up here.'));

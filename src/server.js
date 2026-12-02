@@ -699,7 +699,7 @@ export class Spool {
       return send(200, {
         name: 'spool', version: '0.1.0', readOnly: !!this.readOnlyKeys?.has(who.accessKey), uptime: Date.now() - this.started, backend: this.backend.describe(),
         catalog: this.catalog.stats(), usage, events: this.events.slice(-50),
-        checkpoint: this.checkpoints ? { latest: this.checkpoints.latest(), error: this.checkpoints.lastError } : null,
+        checkpoint: this.checkpoints ? { latest: this.checkpoints.latest(), restoredFrom: this.checkpoints.restoredFrom, error: this.checkpoints.lastError } : null,
         keeper: this.keeper ? this.keeper.last : null,
         buckets: [...this.catalog.buckets.entries()].map(([n, b]) => ({ name: n, policy: b.policy, objects: b.objects.size })),
       });
