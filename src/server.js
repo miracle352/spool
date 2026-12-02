@@ -165,6 +165,7 @@ export class Spool {
         return await this.staticPage(res, 'landing.html');
       }
       if (req.method === 'GET' && rawPath === '/_spool/public') return this.publicStatus(res);
+      if (req.method === 'GET' && rawPath === '/_spool/verify') return await this.verifyOnChain(res, rawQuery);
       if (req.method === 'GET' && rawPath === '/favicon.ico') {
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#172031"><circle cx="12" cy="12" r="10.5" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/><circle cx="12" cy="5.5" r="1.6" stroke-width="1.4"/><circle cx="17.6" cy="15.2" r="1.6" stroke-width="1.4"/><circle cx="6.4" cy="15.2" r="1.6" stroke-width="1.4"/></svg>';
         res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }); return res.end(svg);
@@ -771,6 +772,17 @@ export class Spool {
     const html = await readFile(new URL('./' + name, import.meta.url));
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length, 'Cache-Control': 'no-cache' });
     res.end(html);
+  }
+
+  /** GET /_spool/verify: public check of this gateway against the circuit's records on X Layer (TapeKit). */
+  async verifyOnChain(res, rawQuery) {
+    const send = (status, obj) => { const b = Buffer.from(JSON.stringify(obj)); res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': b.length, 'Cache-Control': 'no-store' }); res.end(b); };
+    const be = this.backend.describe();
+    if (be.kind !== 'taperelay' || !be.account || /devnode|local/i.test(be.network || '')) return send(200, { ok: false, unavailable: true, error: 'This gateway is not running on an X Layer circuit, so there is nothing on chain to check.' });
+    this.verifier ??= new (await import('./verify.js')).Verifier({ account: be.account, servers: be.servers });
+    const fresh = new URLSearchParams(rawQuery).has('fresh') && (!this.verifier.cache || Date.now() - this.verifier.cache.at > 15_000);
+    try { return send(200, await this.verifier.check({ fresh })); }
+    catch (e) { return send(502, { ok: false, error: `Could not read X Layer: ${e.message}` }); }
   }
 
   /** Aggregate, non-sensitive numbers for the public landing page: no keys, bucket names or file names. */

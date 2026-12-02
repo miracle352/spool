@@ -647,15 +647,19 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
     const step = (t) => { const p = Math.min(1, (t - t0) / 1400); const e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(from + (to - from) * e).toLocaleString(); if (p < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   }
-  var netLast = null;
+  var netLast = null, chainCheck = null;
+  async function loadChainCheck() {
+    try { chainCheck = await (await fetch('/_spool/verify', { cache: 'no-store' })).json(); if (netLast) renderNet(netLast); } catch { /* optional */ }
+  }
+  loadChainCheck(); setInterval(loadChainCheck, 300_000);
   function renderNet(s) {
     const circuit = (s.account || '').replace(/\.tape$/, '');
     const mainnet = !/devnode|local/i.test(s.network || '');
     const ok = s.keeper?.ok;
     $('#ticker-text').textContent = mainnet ? 'mainnet' : 'local';
     const zh = lang === 'zh';
-    const L = zh ? { net: '网络', circ: '电路', srv: '服务器', copies: '副本', checked: '上次核对', backup: '目录备份', ok: '全部完整', fix: '正在修复', start: '启动中', none: '还没有', ago: '前', title: mainnet ? '运行在 X Layer 主网' : '本地测试节点' }
-      : { net: 'Network', circ: 'Circuit', srv: 'Servers', copies: 'Copies', checked: 'Last checked', backup: 'Catalog backup', ok: 'all complete', fix: 'repairing', start: 'starting', none: 'not yet', ago: ' ago', title: mainnet ? 'Live on X Layer mainnet' : 'Local test nodes' };
+    const L = zh ? { chain: '链上核对', reg: '台已登记', mismatch: '不一致', net: '网络', circ: '电路', srv: '服务器', copies: '副本', checked: '上次核对', backup: '目录备份', ok: '全部完整', fix: '正在修复', start: '启动中', none: '还没有', ago: '前', title: mainnet ? '运行在 X Layer 主网' : '本地测试节点' }
+      : { chain: 'On-chain check', reg: 'registered', mismatch: 'mismatch', net: 'Network', circ: 'Circuit', srv: 'Servers', copies: 'Copies', checked: 'Last checked', backup: 'Catalog backup', ok: 'all complete', fix: 'repairing', start: 'starting', none: 'not yet', ago: ' ago', title: mainnet ? 'Live on X Layer mainnet' : 'Local test nodes' };
     $('#np-title').textContent = L.title;
     const rows = [
       [L.net, mainnet ? 'X Layer, chain 196' : 'local devnodes'],
@@ -664,6 +668,7 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
       [L.copies, s.keeper ? (ok ? L.ok : L.fix) : L.start, s.keeper ? (ok ? 'good' : 'bad') : ''],
       [L.checked, s.keeper ? ago(s.keeper.at) + L.ago : L.none],
       [L.backup, s.checkpoint ? ago(s.checkpoint.at) + L.ago : L.none],
+      ...(chainCheck && !chainCheck.unavailable ? [[L.chain, chainCheck.ok ? `${chainCheck.servers.length}/${chainCheck.servers.length} ${L.reg}` : L.mismatch, chainCheck.ok ? 'good' : 'bad']] : []),
     ];
     const dl = $('#np-list'); dl.replaceChildren();
     for (const [k, v, cls] of rows) { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; if (cls) dd.className = cls; dl.append(dt, dd); }

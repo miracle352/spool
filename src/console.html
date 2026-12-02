@@ -179,6 +179,14 @@
   .dw-out li.done { color: var(--verified); } .dw-out li.now { color: var(--signal); }
   .dw-out .ok { color: var(--verified); font-weight: 600; } .dw-out .bad { color: var(--danger); }
   .ondeweb { font-size: 12px; color: var(--verified); border: 1px solid rgba(92, 198, 166, 0.35); border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+  .chain .big { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+  .chain .big svg { width: 18px; height: 18px; flex: none; }
+  .chainlist { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 5px; font: 12px var(--mono); }
+  .chainlist li { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+  .chainlist li b { font-weight: 500; color: var(--verified); white-space: nowrap; }
+  .chainlist li b.no { color: var(--danger); }
+  .chain p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .chain p a { color: var(--signal); }
   .trial-card { border-color: rgba(242, 165, 65, 0.35); background: linear-gradient(180deg, rgba(242, 165, 65, 0.08), transparent); }
   .trial-card p { margin: 0; font-size: 13px; color: var(--muted); }
   .trial-card .big { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
@@ -325,6 +333,12 @@
         <div class="vu" id="health-vu" aria-hidden="true"></div>
         <p id="safety"></p>
         <button class="btn small" id="sweep-btn">Check all copies now</button>
+      </div>
+      <div class="card chain" id="chain-card" hidden>
+        <h2>On X Layer <button class="add" id="chain-btn">Check now</button></h2>
+        <div class="big" id="chain-big">–</div>
+        <ul class="chainlist" id="chain-list"></ul>
+        <p id="chain-note"></p>
       </div>
       <div class="card stats">
         <h2 id="stats-title">This gateway</h2>
@@ -882,6 +896,7 @@
   function refresh() { loadListing().catch(() => {}); loadStatus(); }
 
   async function boot() {
+    loadChain(false); if (!state.chainTimer) state.chainTimer = setInterval(() => loadChain(false), 300_000);
     $('#signin').hidden = true; $('#app').hidden = false;
     await loadStatus();
     await loadBuckets();
@@ -940,6 +955,33 @@
     if (!seen) setTimeout(() => { if (tourI < 0) tourStart(); }, 1200);
   }
   fetch(ENDPOINT + '/_spool/public').then((r) => r.json()).then((p) => { if (p.demo) $('#demo-alt').hidden = false; if (p.trials) $('#trial-alt').hidden = false; }).catch(() => {});
+
+  // ---------- verify on X Layer ----------
+  // Public check, read with TapeKit on the gateway: the circuit's on-chain server list must contain every server
+  // this gateway stores on. Anyone can run it (GET /_spool/verify), no keys involved.
+  async function loadChain(fresh) {
+    const btn = $('#chain-btn'); btn.disabled = true; btn.textContent = 'Reading…';
+    try {
+      const v = await (await fetch(ENDPOINT + '/_spool/verify' + (fresh ? '?fresh=1' : ''), { cache: 'no-store' })).json();
+      if (v.unavailable) { $('#chain-card').hidden = true; return; }
+      $('#chain-card').hidden = false;
+      const big = $('#chain-big'); big.replaceChildren();
+      const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); mark.setAttribute('viewBox', '0 0 24 24'); mark.setAttribute('fill', 'none'); mark.setAttribute('stroke', 'currentColor'); mark.setAttribute('stroke-width', '2.4'); mark.setAttribute('stroke-linecap', 'round'); mark.setAttribute('stroke-linejoin', 'round');
+      mark.innerHTML = v.ok ? '<path d="M5 12.5l4.5 4.5L19 7.5"/>' : '<path d="M12 7v6M12 17h.01"/>';
+      big.append(mark, v.ok ? 'Matches the chain' : (v.error ? 'Could not check' : 'Mismatch found'));
+      big.style.color = v.ok ? 'var(--verified)' : 'var(--danger)';
+      const ul = $('#chain-list'); ul.replaceChildren();
+      for (const srv of v.servers || []) ul.append(el('li', {}, el('span', {}, srv.name.split(':')[0]), el('b', { class: srv.onChain ? '' : 'no' }, srv.onChain ? 'registered' : 'not on chain')));
+      const note = $('#chain-note'); note.replaceChildren();
+      if (v.error) note.append(v.error);
+      else note.append(
+        `Circuit ${v.circuit.replace(/\.tape$/, '')}, held by ${v.holder.slice(0, 6)}…${v.holder.slice(-4)}. Server list read from its container at block ${v.block?.toLocaleString() ?? '?'} and checked by SHA-256. `,
+        v.deweb?.active ? el('span', {}, 'DeWEB site ', el('a', { href: v.deweb.url, target: '_blank', rel: 'noopener' }, 'live'), ` until ${new Date(v.deweb.paidUntil * 1000).getFullYear()}. `) : '',
+        el('a', { href: v.explorer, target: '_blank', rel: 'noopener' }, 'Container on OKLink'));
+    } catch (e) { $('#chain-card').hidden = false; $('#chain-big').textContent = 'Could not check'; $('#chain-note').textContent = e.message; }
+    btn.disabled = false; btn.textContent = 'Check now';
+  }
+  $('#chain-btn').addEventListener('click', () => loadChain(true));
 
   // ---------- publish to DeWEB ----------
   // The gateway plans (reads the chain with TapeKit, returns the exact transactions); the wallet signs and sends them.
