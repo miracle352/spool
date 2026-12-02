@@ -147,6 +147,10 @@ export class Spool {
     res.setHeader('Server', 'Spool');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Expose-Headers', 'ETag, x-amz-request-id, x-amz-version-id, Content-Range, x-amz-checksum-crc32');
+    // "/" is both the landing page (browsers) and ListBuckets (signed S3 calls). Without these, a browser can reuse a
+    // signed ListBuckets reply when someone later opens the site, and show XML instead of the page.
+    res.setHeader('Vary', 'Accept, Authorization');
+    res.setHeader('Cache-Control', 'no-store');
     const t0 = Date.now();
     const url = req.url || '/';
     const qi = url.indexOf('?');

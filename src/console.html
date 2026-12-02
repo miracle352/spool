@@ -457,7 +457,7 @@
   async function s3(method, path, query = {}, { body, headers = {} } = {}) {
     const h = { ...(await signHeaders(method, path, query)), ...headers };
     const qs = queryOf(query);
-    const res = await fetch(ENDPOINT + path + (qs ? '?' + qs : ''), { method, headers: h, body });
+    const res = await fetch(ENDPOINT + path + (qs ? '?' + qs : ''), { method, headers: h, body, cache: 'no-store' });
     if (!res.ok) {
       const text = await res.text();
       let json = null; try { json = JSON.parse(text); } catch { /* S3 errors are XML */ }
