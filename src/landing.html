@@ -64,15 +64,40 @@
   .reel { width: 22px; height: 22px; color: var(--ink); }
   .spin { animation: spin 5s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .ticker { font: 13px var(--mono); color: var(--muted); padding-left: 14px; border-left: 1px solid var(--line); white-space: nowrap; overflow: hidden; max-width: 330px; }
-  .ticker .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--verified); margin-right: 7px; box-shadow: 0 0 0 0 rgba(31, 138, 112, 0.5); animation: ping 2.2s infinite; vertical-align: 1px; }
+  /* network status: a quiet "mainnet" pill; the details open on hover, keyboard focus or tap */
+  .netstat { position: relative; padding-left: 12px; border-left: 1px solid var(--line); }
+  .netstat > button { display: inline-flex; align-items: center; gap: 0; border: 1px solid transparent; background: none; color: var(--ink); font: 500 13px var(--mono); padding: 5px 10px; border-radius: 999px; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+  .netstat > button:hover, .netstat.open > button, .netstat:focus-within > button { background: rgba(241, 232, 218, 0.06); border-color: var(--line); }
+  .netstat .chev { width: 10px; height: 10px; margin-left: 7px; color: var(--muted); transition: transform 0.2s; }
+  .netstat.open .chev, .netstat:hover .chev { transform: rotate(180deg); }
+  .netpop { position: absolute; top: calc(100% + 14px); left: 0; width: 300px; padding: 14px 16px; border-radius: 14px; background: rgba(26, 22, 18, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    opacity: 0; visibility: hidden; transform: translateY(-6px); transition: opacity 0.18s, transform 0.18s, visibility 0.18s; z-index: 70; }
+  .netpop::before { content: ""; position: absolute; top: -16px; left: 0; right: 0; height: 16px; } /* hover bridge */
+  .netstat:hover .netpop, .netstat:focus-within .netpop, .netstat.open .netpop { opacity: 1; visibility: visible; transform: none; }
+  @media (max-width: 560px) {
+    .netstat { padding-left: 6px; }
+    .netstat > button { padding: 8px; }
+    .netstat #ticker-text, .netstat .chev { display: none; }
+    .netstat > button .dot { margin-right: 0; }
+  }
+  .pill .btn, .lang button { white-space: nowrap; }
+  @media (max-width: 420px) { .pill { gap: 8px; padding-left: 12px; } .pill .btn.small { padding: 8px 12px; font-size: 14px; } .lang button { padding: 6px 9px; } }
+  .netpop h4 { margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .netpop dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; font-size: 13px; }
+  .netpop dt { color: var(--muted); }
+  .netpop dd { margin: 0; font-family: var(--mono); font-size: 12.5px; text-align: right; overflow-wrap: anywhere; }
+  .netpop dd.good { color: var(--verified); }
+  .netpop dd.bad { color: var(--signal); }
+  .netpop a { display: inline-block; margin-top: 12px; font-size: 13px; color: var(--signal); text-decoration: none; }
+  .netpop a:hover { text-decoration: underline; }
+  .ticker .dot, .netstat .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--verified); margin-right: 7px; box-shadow: 0 0 0 0 rgba(31, 138, 112, 0.5); animation: ping 2.2s infinite; vertical-align: 1px; }
   @keyframes ping { 70% { box-shadow: 0 0 0 7px rgba(31, 138, 112, 0); } 100% { box-shadow: 0 0 0 0 rgba(31, 138, 112, 0); } }
   .caret { display: inline-block; width: 7px; height: 14px; background: var(--signal); vertical-align: -2px; margin-left: 2px; animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   .navlinks { display: flex; gap: 4px; }
   .navlinks a { text-decoration: none; font-size: 15px; padding: 6px 10px; border-radius: 999px; color: var(--muted); }
   .navlinks a:hover { color: var(--ink); background: rgba(241, 232, 218, 0.06); }
-  .lang { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .lang { display: flex; flex: none; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
   .lang button { border: 0; background: none; font: 13px var(--sans); padding: 5px 10px; cursor: pointer; color: var(--muted); }
   .lang button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
   .btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 11px 20px; font: 600 15px var(--sans); text-decoration: none; cursor: pointer; border: 1px solid var(--ink); background: transparent; color: var(--ink); transition: transform 0.2s, background 0.2s, color 0.2s; }
@@ -243,7 +268,9 @@
     .steps3, .plans { grid-template-columns: 1fr; }
     .plan { border-right: 0; border-bottom: 1px solid var(--line); }
     .fix { grid-template-columns: 1fr; gap: 8px; }
-    .navlinks, .ticker { display: none; }
+    .navlinks { display: none; }
+    .netpop { position: fixed; top: 78px; left: 16px; right: 16px; width: auto; }
+    .netpop::before { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.001s !important; animation-delay: 0s !important; transition-duration: 0.001s !important; }
@@ -259,7 +286,14 @@
 
 <nav class="pill" aria-label="Main">
   <a class="brand" href="#top"><svg class="reel spin"><use href="#reel"/></svg>spool</a>
-  <div class="ticker" aria-live="polite"><span class="dot"></span><span id="ticker-text">connecting to TapeRelay</span><span class="caret"></span></div>
+  <div class="netstat" id="netstat">
+    <button type="button" aria-expanded="false" aria-controls="netpop" id="net-btn"><span class="dot"></span><span id="ticker-text">connecting</span><svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="netpop" id="netpop" role="region" aria-label="Live network status">
+      <h4><span class="dot"></span><span id="np-title">Live on X Layer</span></h4>
+      <dl id="np-list"></dl>
+      <a href="/console?demo=1" data-i18n="np.open">Open the live demo</a>
+    </div>
+  </div>
   <div class="navlinks">
     <a href="#how" data-i18n="nav.how">How it works</a>
     <a href="#tools" data-i18n="nav.tools">Tools</a>
@@ -455,7 +489,7 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
       'nav.how': '原理', 'nav.tools': '工具', 'nav.agents': '智能体', 'nav.pricing': '价格', 'nav.console': '打开控制台',
       'hero.l1': '你的 S3，', 'hero.l2': '存在 X Layer。',
       'hero.lede': '把任何 S3 工具指向 Spool，文件就存进 <strong>TapeRelay</strong>：先加密，再复制到每一台服务器，并且一直核对。不用学任何新东西。',
-      'hero.tour': '跟着看一遍', 'hero.demo': '打开在线演示', 'hero.trial': '免费领一把测试密钥',
+      'hero.tour': '跟着看一遍', 'hero.demo': '打开在线演示', 'hero.trial': '免费领一把测试密钥', 'np.open': '打开在线演示',
       'live.title': '来自 TapeRelay 的实时状态',
       'stats.files': '经 Spool 存储的文件', 'stats.pieces': 'TapeRelay 上的数据块，每块都按 SHA-256 核对', 'stats.servers': '每块数据都有副本的独立服务器', 'stats.checked': '距上次核对全部副本',
       'how.title': '你的应用和 X Layer 之间，只隔一个网关。', 'how.sub': '应用照旧说 S3。Spool 把每个请求变成你自己电路上的 TapeRelay 文件，并让它们一直完好。',
@@ -489,6 +523,7 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
     document.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = T[l][el.dataset.i18nHtml] ?? T.en[el.dataset.i18nHtml]; });
     document.querySelectorAll('.lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === l)));
     renderFixes();
+    if (netLast) renderNet(netLast);
     try { localStorage.setItem('spool-lang', l); } catch {}
   }
   document.querySelectorAll('.lang button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
@@ -612,6 +647,27 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
     const step = (t) => { const p = Math.min(1, (t - t0) / 1400); const e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(from + (to - from) * e).toLocaleString(); if (p < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   }
+  var netLast = null;
+  function renderNet(s) {
+    const circuit = (s.account || '').replace(/\.tape$/, '');
+    const mainnet = !/devnode|local/i.test(s.network || '');
+    const ok = s.keeper?.ok;
+    $('#ticker-text').textContent = mainnet ? 'mainnet' : 'local';
+    const zh = lang === 'zh';
+    const L = zh ? { net: '网络', circ: '电路', srv: '服务器', copies: '副本', checked: '上次核对', backup: '目录备份', ok: '全部完整', fix: '正在修复', start: '启动中', none: '还没有', ago: '前', title: mainnet ? '运行在 X Layer 主网' : '本地测试节点' }
+      : { net: 'Network', circ: 'Circuit', srv: 'Servers', copies: 'Copies', checked: 'Last checked', backup: 'Catalog backup', ok: 'all complete', fix: 'repairing', start: 'starting', none: 'not yet', ago: ' ago', title: mainnet ? 'Live on X Layer mainnet' : 'Local test nodes' };
+    $('#np-title').textContent = L.title;
+    const rows = [
+      [L.net, mainnet ? 'X Layer, chain 196' : 'local devnodes'],
+      [L.circ, circuit || s.kind],
+      [L.srv, `${s.servers.length}: ${s.servers.map((x) => x.split('.')[0]).join(', ')}`],
+      [L.copies, s.keeper ? (ok ? L.ok : L.fix) : L.start, s.keeper ? (ok ? 'good' : 'bad') : ''],
+      [L.checked, s.keeper ? ago(s.keeper.at) + L.ago : L.none],
+      [L.backup, s.checkpoint ? ago(s.checkpoint.at) + L.ago : L.none],
+    ];
+    const dl = $('#np-list'); dl.replaceChildren();
+    for (const [k, v, cls] of rows) { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; if (cls) dd.className = cls; dl.append(dt, dd); }
+  }
   let last = null;
   async function refresh() {
     let s;
@@ -621,7 +677,7 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
     const mainnet = !/devnode|local/i.test(s.network || '');
     $('#live-circuit').textContent = circuit ? `circuit ${circuit}${mainnet ? ', mainnet' : ', local'}` : s.kind;
     const ok = s.keeper?.ok;
-    $('#ticker-text').textContent = `${mainnet ? 'mainnet' : 'local'} · ${circuit || s.kind} · ${s.keeper ? (ok ? 'all copies complete' : 'repairing copies') : 'starting'}`;
+    netLast = s; renderNet(s);
     // tracks
     const servers = s.servers.length ? s.servers : ['local'];
     const pieces = Math.max(1, Math.min(48, s.catalog.storedObjects || 1));
@@ -664,6 +720,11 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
     $('#trial-cta').hidden = !s.trials;
   }
   refresh(); setInterval(refresh, 15000);
+  // tap / click toggles the status panel (hover and keyboard focus open it too); outside click or Esc closes it
+  const ns = $('#netstat');
+  $('#net-btn').addEventListener('click', (e) => { e.stopPropagation(); const o = ns.classList.toggle('open'); $('#net-btn').setAttribute('aria-expanded', String(o)); });
+  document.addEventListener('click', (e) => { if (!ns.contains(e.target)) { ns.classList.remove('open'); $('#net-btn').setAttribute('aria-expanded', 'false'); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { ns.classList.remove('open'); $('#net-btn').blur(); } });
   setInterval(() => { if (last?.keeper) $('#checked').textContent = ago(last.keeper.at); }, 1000);
 
   // ---------- typed ticker effect on first load ----------
