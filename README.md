@@ -135,6 +135,19 @@ python3 test/trials.py http://localhost:9000 <access key> <secret key>  # test k
 node test/footgun-dedup-delete.mjs # the TapeRelay delete bug Spool prevents
 ```
 
+### Uploading from cloud servers to spoolhq.xyz
+
+The hosted gateway sits behind Render's Cloudflare, which refuses one specific upload style from datacenter IPs:
+`x-amz-content-sha256: STREAMING-UNSIGNED-PAYLOAD-TRAILER`, the default in AWS SDKs since 2025. Spool itself accepts it.
+From a server or an agent, turn it off with one setting:
+
+```bash
+export AWS_REQUEST_CHECKSUM_CALCULATION=when_required   # AWS CLI, boto3 and most SDKs read this
+```
+
+In boto3 that's `Config(request_checksum_calculation="when_required")`; in the JavaScript SDK,
+`requestChecksumCalculation: "WHEN_REQUIRED"`. Spool's MCP server and the x402 example already avoid it.
+
 ## Limits
 
 - TapeRelay is in its test period (client 0.x). Spool pins the client version and keeps all TapeRelay calls in one

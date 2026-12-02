@@ -813,10 +813,10 @@
     const ep = location.origin;
     const ak = creds.ak;
     return {
-      'AWS CLI': `export AWS_ACCESS_KEY_ID=${ak}\nexport AWS_SECRET_ACCESS_KEY=<your secret>\nexport AWS_ENDPOINT_URL=${ep}\nexport AWS_DEFAULT_REGION=us-east-1\n\naws s3 mb s3://backups\naws s3 sync ./photos s3://backups/photos`,
+      'AWS CLI': `export AWS_ACCESS_KEY_ID=${ak}\nexport AWS_SECRET_ACCESS_KEY=<your secret>\nexport AWS_ENDPOINT_URL=${ep}\nexport AWS_DEFAULT_REGION=us-east-1\nexport AWS_REQUEST_CHECKSUM_CALCULATION=when_required\n\naws s3 mb s3://backups\naws s3 sync ./photos s3://backups/photos`,
       'rclone': `[spool]\ntype = s3\nprovider = Other\naccess_key_id = ${ak}\nsecret_access_key = <your secret>\nendpoint = ${ep}\nforce_path_style = true\n\n# then: rclone sync ./photos spool:backups/photos`,
-      'Python (boto3)': `import boto3\nfrom botocore.config import Config\n\ns3 = boto3.client(\n    "s3",\n    endpoint_url="${ep}",\n    aws_access_key_id="${ak}",\n    aws_secret_access_key="<your secret>",\n    config=Config(s3={"addressing_style": "path"}),\n)\ns3.upload_file("report.pdf", "backups", "reports/report.pdf")`,
-      'JavaScript (AWS SDK v3)': `import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";\n\nconst s3 = new S3Client({\n  endpoint: "${ep}",\n  region: "us-east-1",\n  forcePathStyle: true,\n  credentials: { accessKeyId: "${ak}", secretAccessKey: process.env.SPOOL_SECRET },\n});\nawait s3.send(new PutObjectCommand({ Bucket: "backups", Key: "hello.txt", Body: "hello" }));`,
+      'Python (boto3)': `import boto3\nfrom botocore.config import Config\n\ns3 = boto3.client(\n    "s3",\n    endpoint_url="${ep}",\n    aws_access_key_id="${ak}",\n    aws_secret_access_key="<your secret>",\n    config=Config(s3={"addressing_style": "path"}, request_checksum_calculation="when_required"),\n)\ns3.upload_file("report.pdf", "backups", "reports/report.pdf")`,
+      'JavaScript (AWS SDK v3)': `import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";\n\nconst s3 = new S3Client({\n  endpoint: "${ep}",\n  region: "us-east-1",\n  forcePathStyle: true,\n  requestChecksumCalculation: "WHEN_REQUIRED",\n  credentials: { accessKeyId: "${ak}", secretAccessKey: process.env.SPOOL_SECRET },\n});\nawait s3.send(new PutObjectCommand({ Bucket: "backups", Key: "hello.txt", Body: "hello" }));`,
       'restic': `export AWS_ACCESS_KEY_ID=${ak}\nexport AWS_SECRET_ACCESS_KEY=<your secret>\nrestic -r s3:${ep}/backups/restic init\nrestic -r s3:${ep}/backups/restic backup ~/Documents`,
     };
   }
@@ -910,7 +910,7 @@
     const ep = location.origin;
     $('#keys-intro').textContent = `A private bucket called ${t.bucket}, up to ${fmtBytes(t.quota)}, until ${new Date(t.expires).toLocaleDateString([], { month: 'long', day: 'numeric' })}. Use it from this page, or from any S3 tool with these keys.`;
     $('#k-ep').textContent = ep; $('#k-ak').textContent = t.accessKey; $('#k-sk').textContent = t.secretKey; $('#k-b').textContent = t.bucket;
-    $('#k-snippet').textContent = `export AWS_ACCESS_KEY_ID=${t.accessKey}\nexport AWS_SECRET_ACCESS_KEY=${t.secretKey}\nexport AWS_ENDPOINT_URL=${ep}\nexport AWS_DEFAULT_REGION=us-east-1\n\naws s3 cp ./photo.jpg s3://${t.bucket}/\naws s3 ls s3://${t.bucket}/`;
+    $('#k-snippet').textContent = `export AWS_ACCESS_KEY_ID=${t.accessKey}\nexport AWS_SECRET_ACCESS_KEY=${t.secretKey}\nexport AWS_ENDPOINT_URL=${ep}\nexport AWS_DEFAULT_REGION=us-east-1\nexport AWS_REQUEST_CHECKSUM_CALCULATION=when_required\n\naws s3 cp ./photo.jpg s3://${t.bucket}/\naws s3 ls s3://${t.bucket}/`;
     $('#keys-dialog').showModal();
   }
   document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
