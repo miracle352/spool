@@ -82,10 +82,22 @@ if (cmd === 'restore') {
   process.exit(0);
 }
 
-const catalog = await new Catalog(join(dataDir, 'catalog.json')).load();
+const catalogFile = join(dataDir, 'catalog.json');
+if (!(await stat(catalogFile).then(() => true, () => false)) && backend.readPointer && cmd === 'serve') {
+  // Fresh machine (or a host with an ephemeral disk): rebuild the catalog from the checkpoint on TapeRelay.
+  try {
+    const { ref, json } = await restoreCatalog({ backend, masterKey });
+    await writeFile(catalogFile, json);
+    console.log(`Restored the catalog from TapeRelay checkpoint ${ref.slice(0, 16)}…`);
+  } catch (e) {
+    console.log(`No catalog checkpoint restored (${e.message}); starting empty.`);
+  }
+}
+const catalog = await new Catalog(catalogFile).load();
 const spool = new Spool({
   backend, catalog, dataDir,
   credentials: new Map(cfg.keys.map((k) => [k.accessKey, k.secretKey])),
+  readOnlyKeys: new Set(cfg.keys.filter((k) => k.readOnly).map((k) => k.accessKey)),
   masterKey,
   region: cfg.region,
   baseDomain: values.domain || undefined,

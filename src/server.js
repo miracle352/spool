@@ -166,6 +166,9 @@ export class Spool {
       const auth = verifyRequest({ method: req.method, rawPath, rawQuery, headers: req.headers, bucketPrefix },
         (ak) => this.credentials.get(ak) ?? null);
       const query = new URLSearchParams(rawQuery);
+      if (this.readOnlyKeys?.has(auth.accessKey) && req.method !== 'GET' && req.method !== 'HEAD') {
+        throw new S3Error('AccessDenied', 'This is a read-only demo key: it can browse and download, but not upload or delete.', 403);
+      }
       await this.dispatch(req, res, { bucket, key, query, auth });
     } catch (e) {
       this.sendError(res, e, bucket, key, requestId, req);
@@ -638,7 +641,10 @@ export class Spool {
     const send = (status, obj) => { const b = Buffer.from(JSON.stringify(obj)); res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': b.length }); res.end(b); };
     if (rawPath === '/_spool/health') return send(200, { ok: true });
     // Everything else needs a valid S3 signature, same keys as the S3 API.
-    verifyRequest({ method: req.method, rawPath, rawQuery, headers: req.headers }, (ak) => this.credentials.get(ak) ?? null);
+    const who = verifyRequest({ method: req.method, rawPath, rawQuery, headers: req.headers }, (ak) => this.credentials.get(ak) ?? null);
+    if (this.readOnlyKeys?.has(who.accessKey) && req.method !== 'GET') {
+      throw new S3Error('AccessDenied', 'This is a read-only demo key.', 403);
+    }
     const q = new URLSearchParams(rawQuery);
     if (rawPath === '/_spool/object') {
       const b = this.needBucket(q.get('bucket'));
@@ -683,7 +689,7 @@ export class Spool {
       }
       const usage = this.usageCache.value;
       return send(200, {
-        name: 'spool', version: '0.1.0', uptime: Date.now() - this.started, backend: this.backend.describe(),
+        name: 'spool', version: '0.1.0', readOnly: !!this.readOnlyKeys?.has(who.accessKey), uptime: Date.now() - this.started, backend: this.backend.describe(),
         catalog: this.catalog.stats(), usage, events: this.events.slice(-50),
         checkpoint: this.checkpoints ? { latest: this.checkpoints.latest(), error: this.checkpoints.lastError } : null,
         keeper: this.keeper ? this.keeper.last : null,
