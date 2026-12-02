@@ -45,6 +45,10 @@
   a { color: inherit; }
   :focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 4px; }
   .wrap { max-width: var(--max); margin: 0 auto; padding: 0 28px; position: relative; }
+  .guides { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
+  .guides::before, .guides::after { content: ""; position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--line); }
+  .guides::before { left: max(14px, calc(50% - var(--max) / 2)); }
+  .guides::after { right: max(14px, calc(50% - var(--max) / 2)); }
   .mono { font-family: var(--mono); }
   section { position: relative; z-index: 2; }
 
@@ -117,12 +121,44 @@
   .log time { color: var(--muted); flex: none; }
   @keyframes logIn { from { opacity: 0; transform: translateX(-8px); } }
 
+  /* ---------- stats ---------- */
+  .stats { padding: 40px 0 20px; }
+  .stats .wrap { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+  .stat { border-bottom: 1px dashed var(--line); padding-bottom: 14px; }
+  .stat .n { font-weight: 800; font-size: clamp(40px, 5vw, 64px); letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .stat p { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
+
+  /* ---------- marquee ---------- */
+  .marquee { overflow: hidden; padding: 48px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); margin-top: 40px; }
+  .marquee .row { display: flex; gap: 36px; width: max-content; animation: slide 38s linear infinite; }
+  .marquee:hover .row { animation-play-state: paused; }
+  .marquee span { font-size: clamp(30px, 4vw, 52px); font-weight: 700; letter-spacing: -0.03em; white-space: nowrap; color: #4a4036; transition: color 0.2s; }
+  .marquee span:hover { color: var(--ink); }
+  .marquee .sep { width: 30px; height: 30px; flex: none; align-self: center; color: var(--signal); animation: spin 9s linear infinite; }
+  @media (max-width: 960px) { .marquee .sep { width: 22px; height: 22px; } }
+  @keyframes slide { to { transform: translateX(-50%); } }
+
   /* ---------- generic sections ---------- */
-  .block { padding: 110px 0 20px; }
+  .block { padding: 120px 0 40px; }
+  .kicker { font: 14px var(--mono); color: var(--signal); margin: 0 0 14px; }
   h2.big { font-size: clamp(38px, 5vw, 68px); line-height: 1; letter-spacing: -0.04em; margin: 0 0 20px; font-weight: 800; max-width: 16ch; }
   .sub { color: var(--muted); font-size: 19px; max-width: 56ch; margin: 0 0 40px; }
-  .reveal { opacity: 0; transform: translateY(14px); transition: opacity 0.6s ease-out, transform 0.6s ease-out; }
-  .reveal.in { opacity: 1; transform: none; }
+  .reveal { opacity: 0; transform: translateY(40px); filter: blur(6px); transition: opacity 0.9s cubic-bezier(.2, .7, .1, 1), transform 0.9s cubic-bezier(.2, .7, .1, 1), filter 0.9s; }
+  .reveal.in { opacity: 1; transform: none; filter: none; }
+
+  /* pipeline */
+  .pipe { background: var(--paper); border: 1px solid var(--line); border-radius: 20px; padding: 30px; }
+  .pipe svg { width: 100%; height: auto; display: block; }
+  .pipe text { font-family: var(--sans); }
+  .node rect { fill: var(--paper-2); stroke: #5a4e41; stroke-width: 1.5; }
+  .node text { fill: var(--ink); }
+  .node.spool rect { fill: var(--signal); stroke: var(--signal); }
+  .node.spool text { fill: var(--on-signal); }
+  .wire { fill: none; stroke: var(--line); stroke-width: 2; stroke-dasharray: 6 6; animation: dash 1.2s linear infinite; }
+  @keyframes dash { to { stroke-dashoffset: -24; } }
+  .steps3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 30px; }
+  .steps3 h3 { margin: 0 0 6px; font-size: 20px; }
+  .steps3 p { margin: 0; color: var(--muted); font-size: 16px; }
 
   /* fixes */
   .fixes { border-top: 1px solid #5a4e41; }
@@ -143,6 +179,17 @@
   .panel h3 { margin: 0 0 8px; font-size: 22px; }
   .panel p { color: var(--muted); margin: 0 0 16px; }
 
+  /* pricing */
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid #5a4e41; border-radius: 18px; overflow: hidden; background: var(--paper); }
+  .plan { padding: 30px; border-right: 1px solid var(--line); }
+  .plan:last-child { border-right: 0; }
+  .plan.featured { background: var(--signal); color: var(--on-signal); }
+  .plan.featured p, .plan.featured li { color: #4a3414; }
+  .plan h3 { margin: 0; font-size: 20px; }
+  .plan .price { font-size: 42px; font-weight: 800; letter-spacing: -0.03em; margin: 14px 0 4px; }
+  .plan p { color: var(--muted); margin: 0 0 16px; font-size: 15px; }
+  .plan ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15px; }
+
   /* start */
   ol.start { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; gap: 18px; }
   ol.start li { counter-increment: s; display: grid; grid-template-columns: 64px 1fr; gap: 18px; align-items: start; padding: 22px 0; border-bottom: 1px dashed var(--line); }
@@ -151,47 +198,11 @@
   ol.start p { margin: 0; color: var(--muted); }
   code.inline { font: 14px var(--mono); background: var(--paper-2); border: 1px solid var(--line); padding: 2px 7px; border-radius: 6px; color: var(--ink); }
 
-  footer { padding: 90px 0 50px; position: relative; z-index: 2; }
-  footer .wrap { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--line); padding-top: 28px; }
-  footer nav { display: flex; gap: 22px; flex-wrap: wrap; }
-  footer nav a { color: var(--muted); text-decoration: none; font-size: 15px; }
+  footer { padding: 90px 0 60px; position: relative; z-index: 2; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 30px; flex-wrap: wrap; align-items: end; }
+  .bigmark { font-size: clamp(80px, 16vw, 220px); font-weight: 900; letter-spacing: -0.06em; line-height: 0.8; margin: 0; }
+  footer nav a { display: block; color: var(--muted); text-decoration: none; margin: 4px 0; }
   footer nav a:hover { color: var(--ink); }
-
-  /* tools: real terminal sessions */
-  .shell { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--deep); }
-  .shell-tabs { display: flex; gap: 2px; padding: 8px; border-bottom: 1px solid var(--line); background: var(--paper); overflow-x: auto; }
-  .shell-tabs button { border: 0; background: none; color: var(--muted); font: 500 14px var(--sans); padding: 7px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
-  .shell-tabs button[aria-selected="true"] { background: var(--paper-2); color: var(--ink); box-shadow: inset 0 -2px 0 var(--signal); }
-  .shell pre.term { border: 0; border-radius: 0; min-height: 300px; }
-
-  /* flow: app -> spool -> relays, stacks on phones */
-  .flow { display: grid; grid-template-columns: 1fr 70px 1.1fr 70px 1fr; align-items: center; margin-top: 10px; }
-  .hop { border: 1px solid var(--line); background: var(--paper); border-radius: 12px; padding: 16px 18px; display: grid; gap: 3px; }
-  .hop b { font-size: 18px; }
-  .hop span { color: var(--muted); font-size: 14px; line-height: 1.4; }
-  .hop.spool { background: var(--signal); border-color: var(--signal); }
-  .hop.spool b, .hop.spool span { color: var(--on-signal); }
-  .hop.relay { padding: 10px 14px; }
-  .hop.relay b { font: 500 15px var(--mono); }
-  .relays { display: grid; gap: 10px; }
-  .wire { position: relative; height: 2px; background: repeating-linear-gradient(90deg, #5a4e41 0 6px, transparent 6px 12px); }
-  .wire i { position: absolute; top: -4px; left: 0; width: 10px; height: 10px; border-radius: 2px; background: var(--signal); animation: run 2.2s linear infinite; }
-  .wire.fan i { background: var(--verified); }
-  .wire.fan i:nth-child(2) { animation-delay: 0.25s; } .wire.fan i:nth-child(3) { animation-delay: 0.5s; }
-  @keyframes run { 0% { left: 0; opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { left: calc(100% - 10px); opacity: 0; } }
-  .notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin: 40px 0 0; }
-  .notes dt { font-weight: 700; font-size: 19px; margin-bottom: 6px; }
-  .notes dd { margin: 0; color: var(--muted); font-size: 16px; }
-
-  /* pricing: a plain table */
-  table.prices { width: 100%; border-collapse: collapse; border-top: 1px solid #5a4e41; }
-  .prices th { text-align: left; vertical-align: top; width: 170px; padding: 22px 20px 22px 0; font-size: 20px; border-bottom: 1px solid var(--line); }
-  .prices td { padding: 22px 0; color: var(--muted); border-bottom: 1px solid var(--line); font-size: 17px; }
-  .prices td strong { color: var(--ink); font-weight: 600; }
-  .small { font-size: 14px; color: var(--muted); margin: 14px 0 0; }
-  .facts { margin: 12px 0 0; font: 12.5px/1.5 var(--mono); color: var(--muted); }
-  .facts b { color: var(--ink); font-weight: 500; }
-  .wrapcode { white-space: normal; overflow-wrap: anywhere; }
 
   /* ---------- tour ---------- */
   .tour-mask { position: fixed; z-index: 90; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(5, 4, 3, 0.74), 0 0 0 1px rgba(242, 165, 65, 0.6); transition: all 0.55s cubic-bezier(.2, .7, .1, 1); pointer-events: none; }
@@ -204,27 +215,32 @@
   .dots i.on { background: var(--signal); width: 18px; border-radius: 4px; }
   .tour-foot .bts { display: flex; gap: 6px; }
 
+  .flow-m { display: none; }
+  .flow-m .hop { border: 1px solid var(--line); background: var(--paper-2); border-radius: 12px; padding: 14px 16px; display: grid; gap: 2px; }
+  .flow-m .hop b { font-size: 17px; }
+  .flow-m .hop span { color: var(--muted); font-size: 14px; }
+  .flow-m .hop.spool { background: var(--signal); border-color: var(--signal); }
+  .flow-m .hop.spool b, .flow-m .hop.spool span { color: var(--on-signal); }
+  .flow-m .relays-m { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .flow-m .hop.relay { text-align: center; padding: 12px 6px; }
+  .flow-m .hop.relay b { font: 500 14px var(--mono); }
+  .wire-m { position: relative; width: 2px; height: 34px; margin: 0 auto; background: repeating-linear-gradient(180deg, #5a4e41 0 6px, transparent 6px 12px); }
+  .wire-m i { position: absolute; left: -4px; width: 10px; height: 10px; border-radius: 2px; background: var(--signal); animation: drop 1.8s linear infinite; }
+  .wire-m.fan i { background: var(--verified); animation-delay: 0.9s; }
+  @keyframes drop { 0% { top: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { top: calc(100% - 10px); opacity: 0; } }
   @media (max-width: 960px) {
-    .flow { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
-    .wire { width: 2px; height: 34px; margin: 0 auto; background: repeating-linear-gradient(180deg, #5a4e41 0 6px, transparent 6px 12px); }
-    .wire i { left: -4px !important; animation-name: drop; }
-    @keyframes drop { 0% { top: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { top: calc(100% - 10px); opacity: 0; } }
-    .relays { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-    .hop.relay { padding: 10px; text-align: center; }
-    .hop.relay b { font-size: 13px; } .hop.relay span { font-size: 11px; }
-    .notes { grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 30px; }
-    pre.term { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; }
-    .swap { font-size: 11px; padding: 14px 14px; letter-spacing: -0.02em; }
-    .swap .old, .swap .new { overflow-wrap: anywhere; }
+    .pipe { padding: 18px; }
+    .pipe svg { display: none; }
+    .flow-m { display: block; }
+    pre.term { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; padding: 16px; }
+    .swap { font-size: 11px; padding: 14px; letter-spacing: -0.02em; }
     .swap .old { display: block; }
-    .shell pre.term { min-height: 0; }
-    .prices th { display: block; width: auto; padding: 18px 0 4px; border-bottom: 0; }
-    .prices td { display: block; padding: 0 0 18px; }
-    .prices tr { display: block; border-bottom: 1px solid var(--line); }
-    .block { padding: 72px 0 10px; }
     .hero .wrap, .found, .agents { grid-template-columns: minmax(0, 1fr); }
     .hero { padding-top: 110px; }
     .lede { font-size: 18px; }
+    .stats .wrap { grid-template-columns: repeat(2, 1fr); }
+    .steps3, .plans { grid-template-columns: 1fr; }
+    .plan { border-right: 0; border-bottom: 1px solid var(--line); }
     .fix { grid-template-columns: 1fr; gap: 8px; }
     .navlinks, .ticker { display: none; }
   }
@@ -238,6 +254,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="reel" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10.5" stroke-width="1.6"/><circle cx="12" cy="12" r="3" stroke-width="1.6"/><circle cx="12" cy="5.5" r="1.6" stroke-width="1.3"/><circle cx="17.6" cy="15.2" r="1.6" stroke-width="1.3"/><circle cx="6.4" cy="15.2" r="1.6" stroke-width="1.3"/></symbol>
 </svg>
+<div class="guides" aria-hidden="true"></div>
 
 <nav class="pill" aria-label="Main">
   <a class="brand" href="#top"><svg class="reel spin"><use href="#reel"/></svg>spool</a>
@@ -272,82 +289,62 @@
         <h2><span data-i18n="live.title">Live from TapeRelay</span><small id="live-circuit">circuit …</small></h2>
         <div id="tracks"></div>
         <ul class="log" id="log"></ul>
-        <p class="facts" id="facts"></p>
       </aside>
     </div>
   </section>
 
-  <section class="block" id="tools">
+  <section class="stats" id="stats" aria-label="Live numbers">
     <div class="wrap">
-      <h2 class="big" data-i18n="tools.title">The tools you already have.</h2>
-      <p class="sub" data-i18n="tools.sub">Nothing new to install. The AWS CLI session below ran against spoolhq.xyz on circuit 1421.2.265; the Python run is Spool's compatibility suite with the real AWS SDK.</p>
-      <div class="shell">
-        <div class="shell-tabs" role="tablist" aria-label="Pick a tool">
-          <button role="tab" aria-selected="true" data-tab="cli">AWS CLI</button>
-          <button role="tab" aria-selected="false" data-tab="py">Python</button>
-          <button role="tab" aria-selected="false" data-tab="web">Browser</button>
-        </div>
-        <pre class="term" data-pane="cli"><span class="c">$ export AWS_ENDPOINT_URL=https://spoolhq.xyz</span>
-<span class="c">$ aws s3 mb s3://first-light</span>
-make_bucket: first-light
-<span class="c">$ aws s3 cp touchstone-day1-calibration.png s3://first-light/</span>
-upload: ./touchstone-day1-calibration.png to s3://first-light/touchstone-day1-calibration.png
-<span class="c">$ aws s3 ls s3://first-light/</span>
-                           PRE docs/
-2026-12-02 13:53:35     100946 touchstone-day1-calibration.png
-<span class="c">$ aws s3 cp s3://first-light/touchstone-day1-calibration.png back.png</span>
-download: s3://first-light/touchstone-day1-calibration.png to ./back.png
-<span class="g"># the same 100946 bytes back, every piece checked by its SHA-256</span></pre>
-        <pre class="term" data-pane="py" hidden><span class="c">import boto3</span>
-s3 = boto3.client("s3", endpoint_url="<span class="ep">https://spoolhq.xyz</span>",
-                  aws_access_key_id=KEY, aws_secret_access_key=SECRET)
-s3.upload_file("report.pdf", "backups", "2026/report.pdf")
-
-<span class="c">$ python3 test/compat_boto3.py http://localhost:9000 …</span>
-  PASS  multipart upload (3 parts, 5 MiB + 5 MiB + 1 MiB)
-  PASS  byte ranges (first, middle across segments, suffix)
-  PASS  presigned GET and PUT URLs
-  PASS  safe delete: deleting one of two identical files keeps the other readable
-  …
-<span class="g">20/20 checks passed</span></pre>
-        <pre class="term" data-pane="web" hidden><span class="c"># no install at all: the console signs S3 requests in the browser</span>
-open <span class="ep">https://spoolhq.xyz</span>/console
-
-  buckets, folders, previews, uploads with progress
-  copies on every TapeRelay server, checked live
-  share links that open in TapeRelay's own player
-<span class="g"># read-only demo: <span class="ep">https://spoolhq.xyz</span>/console?demo=1</span></pre>
-      </div>
+      <div class="stat reveal"><div class="n" data-count="files">0</div><p data-i18n="stats.files">files stored through Spool</p></div>
+      <div class="stat reveal"><div class="n" data-count="pieces">0</div><p data-i18n="stats.pieces">pieces on TapeRelay, each SHA-256 verified</p></div>
+      <div class="stat reveal"><div class="n" data-count="servers">0</div><p data-i18n="stats.servers">independent servers holding every piece</p></div>
+      <div class="stat reveal"><div class="n" id="checked">–</div><p data-i18n="stats.checked">since every copy was last checked</p></div>
     </div>
+  </section>
+
+  <section class="marquee" id="tools" aria-label="Tools that work with Spool">
+    <div class="row" id="marquee"></div>
   </section>
 
   <section class="block" id="how">
     <div class="wrap">
-      <h2 class="big" data-i18n="how.title">One gateway between your app and X Layer.</h2>
-      <p class="sub" data-i18n="how.sub">Your app keeps speaking S3. Spool turns every request into TapeRelay files on your own circuit, and keeps them healthy.</p>
-      <div class="flow" aria-label="How a file travels">
-        <div class="hop"><b data-i18n="how.app">Your app</b><span data-i18n="how.appd">AWS CLI, SDKs, backups, agents</span></div>
-        <div class="wire" aria-hidden="true"><i></i></div>
-        <div class="hop spool"><b>Spool</b><span data-i18n="how.spoold">checks the signature, encrypts, cuts 1 MiB pieces</span></div>
-        <div class="wire fan" aria-hidden="true"><i></i><i></i><i></i></div>
-        <div class="relays" id="flow-relays">
-          <div class="hop relay"><b>relay1</b><span>taperelay.com</span></div>
-          <div class="hop relay"><b>relay2</b><span>taperelay.com</span></div>
-          <div class="hop relay"><b>relay3</b><span>taperelay.com</span></div>
+      <p class="kicker reveal">how it works</p>
+      <h2 class="big reveal" data-i18n="how.title">One gateway between your app and X Layer.</h2>
+      <p class="sub reveal" data-i18n="how.sub">Your app keeps speaking S3. Spool turns every request into TapeRelay files on your own circuit, and keeps them healthy.</p>
+      <div class="pipe reveal" aria-hidden="true">
+        <svg viewBox="0 0 1000 300">
+          <path id="w1" class="wire" d="M190 150 C 300 150, 300 150, 410 150"/>
+          <path id="w2" class="wire" d="M590 150 C 680 150, 700 60, 790 60"/>
+          <path id="w3" class="wire" d="M590 150 C 690 150, 690 150, 790 150"/>
+          <path id="w4" class="wire" d="M590 150 C 680 150, 700 240, 790 240"/>
+          <g class="node"><rect x="20" y="105" width="170" height="90" rx="14"/><text x="105" y="145" text-anchor="middle" font-size="20" font-weight="700">Your app</text><text x="105" y="170" text-anchor="middle" font-size="14" fill="#a6998a">aws, rclone, SDKs</text></g>
+          <g class="node spool"><rect x="410" y="95" width="180" height="110" rx="16"/><text x="500" y="145" text-anchor="middle" font-size="24" font-weight="800">Spool</text><text x="500" y="172" text-anchor="middle" font-size="13" fill="#4a3414">S3 in, TapeRelay out</text></g>
+          <g class="node"><rect x="790" y="30" width="190" height="60" rx="12"/><text x="885" y="66" text-anchor="middle" font-size="16" font-weight="600">relay1.taperelay</text></g>
+          <g class="node"><rect x="790" y="120" width="190" height="60" rx="12"/><text x="885" y="156" text-anchor="middle" font-size="16" font-weight="600">relay2.taperelay</text></g>
+          <g class="node"><rect x="790" y="210" width="190" height="60" rx="12"/><text x="885" y="246" text-anchor="middle" font-size="16" font-weight="600">relay3.taperelay</text></g>
+          <g id="packets"></g>
+        </svg>
+        <div class="flow-m">
+          <div class="hop"><b data-i18n="flow.app">Your app</b><span>aws, rclone, SDKs</span></div>
+          <div class="wire-m"><i></i></div>
+          <div class="hop spool"><b>Spool</b><span>S3 in, TapeRelay out</span></div>
+          <div class="wire-m fan"><i></i></div>
+          <div class="relays-m"><div class="hop relay"><b>relay1</b></div><div class="hop relay"><b>relay2</b></div><div class="hop relay"><b>relay3</b></div></div>
         </div>
       </div>
-      <dl class="notes">
-        <div><dt data-i18n="how.s1t">Speaks S3</dt><dd data-i18n="how.s1">Signed requests, multipart uploads, ranges, presigned links, copies. Existing code doesn't change.</dd></div>
-        <div><dt data-i18n="how.s2t">Seals and chunks</dt><dd data-i18n="how.s2">Private buckets are encrypted before anything leaves the gateway, in pieces that line up with TapeRelay's 1 MiB chunks.</dd></div>
-        <div><dt data-i18n="how.s3t">Keeps every copy</dt><dd data-i18n="how.s3">Every piece goes to every server on your circuit. The keeper checks them and repairs anything missing.</dd></div>
-      </dl>
+      <div class="steps3">
+        <div class="reveal"><h3 data-i18n="how.s1t">Speaks S3</h3><p data-i18n="how.s1">Signed requests, multipart uploads, ranges, share links, copies. Your existing code doesn't change.</p></div>
+        <div class="reveal"><h3 data-i18n="how.s2t">Seals and chunks</h3><p data-i18n="how.s2">Private buckets are encrypted before anything leaves the gateway, in 1 MiB pieces that line up with TapeRelay's.</p></div>
+        <div class="reveal"><h3 data-i18n="how.s3t">Keeps every copy</h3><p data-i18n="how.s3">Every piece goes to every server on your circuit. The keeper checks them and repairs anything missing.</p></div>
+      </div>
     </div>
   </section>
 
   <section class="block" id="fixes">
     <div class="wrap">
-      <h2 class="big" data-i18n="fix.title">Where a normal app would slip.</h2>
-      <p class="sub" data-i18n="fix.sub">TapeRelay is powerful and new. Each row is something it leaves to you, and what Spool does about it.</p>
+      <p class="kicker reveal">built for TapeRelay</p>
+      <h2 class="big reveal" data-i18n="fix.title">The sharp edges, handled.</h2>
+      <p class="sub reveal" data-i18n="fix.sub">TapeRelay is powerful and new. These are the places an ordinary app would slip, and what Spool does instead.</p>
       <div class="fixes" id="fix-list"></div>
     </div>
   </section>
@@ -355,68 +352,75 @@ open <span class="ep">https://spoolhq.xyz</span>/console
   <section class="block" id="found">
     <div class="wrap found">
       <div>
-        <h2 class="big" data-i18n="found.title">Deleting one file can quietly break another.</h2>
-        <p class="sub" data-i18n="found.sub">TapeRelay stores identical chunks once per circuit. Its delete call releases every chunk of a file unless you list every other file that shares it. Most apps won't. We reproduced it with the official client, and Spool reference-counts every piece so it can't happen.</p>
-        <a class="btn" href="https://github.com/miracle352/spool/blob/main/test/footgun-dedup-delete.mjs" data-i18n="found.cta">Read the reproduction</a>
+        <p class="kicker reveal">found while building</p>
+        <h2 class="big reveal" data-i18n="found.title">Deleting one file can quietly break another.</h2>
+        <p class="sub reveal" data-i18n="found.sub">TapeRelay stores identical chunks once per circuit. Its delete call releases every chunk of a file unless you list every other file that shares it. Most apps won't. We reproduced it with the official client, and Spool reference-counts every piece so it can't happen.</p>
+        <a class="btn reveal" href="https://github.com/miracle352/spool/blob/main/test/footgun-dedup-delete.mjs" data-i18n="found.cta">Read the reproduction</a>
       </div>
-      <pre class="term" aria-label="Reproduction output"><span class="c">$ node test/footgun-dedup-delete.mjs</span>
+      <pre class="term reveal" aria-label="Reproduction output"><span class="c">$ node test/footgun-dedup-delete.mjs</span>
 uploaded two files that share 3 of their 4 chunks
 removed file A: released 6 objects (kept 0)
 file B replica check: <span class="r">{"ok":false,"missing":3}</span>
-<span class="r">deleting file A released chunks file B still needs</span>
+
+<span class="r">RESULT: deleting file A released chunks that
+file B still needs.</span>
 
 <span class="c"># the same delete through Spool</span>
 <span class="c">$ aws s3 rm s3://reports/report-final.pdf</span>
-<span class="g">deleted report-final.pdf, kept 3 pieces another file still uses</span></pre>
+Deleted report-final.pdf, <span class="g">kept 3 pieces another
+file still uses</span></pre>
     </div>
   </section>
 
   <section class="block" id="agents">
     <div class="wrap">
-      <h2 class="big" data-i18n="agents.title">Agents can store files on X Layer too.</h2>
-      <p class="sub" data-i18n="agents.sub">An MCP server gives Claude or any agent a place to keep files. x402 lets an agent pay for storage itself, in USDT on X Layer, with no account.</p>
+      <p class="kicker reveal">for AI agents</p>
+      <h2 class="big reveal" data-i18n="agents.title">Agents can store files on X Layer too.</h2>
+      <p class="sub reveal" data-i18n="agents.sub">An MCP server gives Claude or any agent a place to keep files. x402 lets an agent pay for storage itself, in USDT on X Layer, with no account.</p>
       <div class="agents">
-        <div class="panel"><h3>MCP</h3><p data-i18n="agents.mcp">Add Spool to any MCP client. The agent can list, read and save files in your buckets.</p>
+        <div class="panel reveal"><h3>MCP</h3><p data-i18n="agents.mcp">Add Spool to any MCP client. The agent can list, read and save files in your buckets.</p>
 <pre class="term">{ "mcpServers": { "spool": {
   "command": "npx",
   "args": ["-y", "github:miracle352/spool", "mcp"],
   "env": {
-    "SPOOL_ENDPOINT": "<span id="ep2" class="ep">https://…</span>",
+    "SPOOL_ENDPOINT": "<span id="ep2">https://…</span>",
     "SPOOL_ACCESS_KEY": "…", "SPOOL_SECRET_KEY": "…"
   }
 } } }</pre>
-<p class="small" data-i18n="agents.tools">Tools: list_buckets, list_files, read_file, save_file, delete_file, share_link, storage_status.</p></div>
-        <div class="panel"><h3>x402</h3><p data-i18n="agents.x402">Without keys, an upload gets a payment request. The agent signs a USDT0 transfer on X Layer and retries.</p>
+<p style="margin:14px 0 0;font-size:14px">Tools: <code class="inline">list_buckets</code> <code class="inline">list_files</code> <code class="inline">read_file</code> <code class="inline">save_file</code> <code class="inline">share_link</code> <code class="inline">storage_status</code></p></div>
+        <div class="panel reveal"><h3>x402</h3><p data-i18n="agents.x402">Without keys, an upload gets a payment request. The agent signs a USDT0 transfer on X Layer and retries.</p>
 <pre class="term"><span class="c">$ node examples/x402-agent.mjs … poster.png</span>
 PUT /agents/poster.png, no keys
-<span class="r">402</span> network eip155:196, asset USD₮0,
-    amount 0.001, payTo 0x0661…184b
-signed EIP-3009 transfer, retry
-<span class="g">200 stored</span></pre>
-<p class="small" data-i18n="agents.x402note">The signature, amount, payee, time window, unused nonce and the payer's USDT0 balance are all checked against X Layer before the upload is accepted.</p></div>
+<span class="r">402</span> { "network": "eip155:196", "asset": "USD₮0",
+      "amount": "1000", "payTo": "0x0661…184b" }
+signed EIP-3009 transfer of 0.001 USDT0, retry
+<span class="g">200 stored</span>, X-PAYMENT-RESPONSE: { "success": true }</pre>
+<p style="margin:14px 0 0;font-size:14px" data-i18n="agents.x402note">The signature, amount, payee, time window, unused nonce and the payer's USDT0 balance are all checked against X Layer before the upload is accepted.</p></div>
       </div>
     </div>
   </section>
 
   <section class="block" id="pricing">
     <div class="wrap">
-      <h2 class="big" data-i18n="price.title">Pay in USDT. No card, no AWS account.</h2>
-      <table class="prices">
-        <tr><th data-i18n="price.self">Self-host</th><td><strong data-i18n="price.selfp1">Free, today.</strong> <span data-i18n="price.selfp">Open source under MIT. Run it next to your app with your own circuit, and your keys never leave your machine.</span></td></tr>
-        <tr><th data-i18n="price.host">Hosted</th><td><strong data-i18n="price.hostp1">Per GB-month, in USDT on X Layer.</strong> <span data-i18n="price.hostd">We run the gateway; you get an endpoint and keys. Opening to the first teams after the hackathon.</span></td></tr>
-        <tr><th data-i18n="price.agent">Agents</th><td><strong data-i18n="price.agentp1">Per upload with x402.</strong> <span data-i18n="price.agentd">Live on this gateway: 0.01 USDT per MiB, no account.</span></td></tr>
-      </table>
-      <p class="small" data-i18n="price.free">During TapeRelay's test period every server gives each circuit 5 GiB free, so trying Spool costs only the one-time circuit fee.</p>
+      <p class="kicker reveal">pricing</p>
+      <h2 class="big reveal" data-i18n="price.title">Pay in USDT. No card, no AWS account.</h2>
+      <p class="sub reveal" data-i18n="price.sub">Storage underneath is TapeRelay's, paid in $BEM. Spool handles that for you.</p>
+      <div class="plans reveal">
+        <div class="plan"><h3 data-i18n="price.self">Self-host</h3><div class="price">$0</div><p data-i18n="price.selfp">Open source, MIT. Run it next to your app with your own circuit.</p><ul><li data-i18n="price.self1">Your keys never leave your machine</li><li data-i18n="price.self2">Local test nodes included</li></ul></div>
+        <div class="plan featured"><h3 data-i18n="price.host">Hosted</h3><div class="price" data-i18n="price.hostp">Per GB</div><p data-i18n="price.hostd">We run the gateway. You get an endpoint and keys, and pay monthly in USDT on X Layer.</p><ul><li data-i18n="price.host1">Copies checked and repaired for you</li><li data-i18n="price.host2">Agents pay per upload with x402</li></ul></div>
+        <div class="plan"><h3 data-i18n="price.free">Start free</h3><div class="price">5 GiB</div><p data-i18n="price.freep">Each TapeRelay server gives every circuit 5 GiB free during the test period.</p><ul><li data-i18n="price.free1">Enough to try every tool</li><li data-i18n="price.free2">Upgrade when you need more</li></ul></div>
+      </div>
     </div>
   </section>
 
   <section class="block" id="start">
     <div class="wrap">
-      <h2 class="big" data-i18n="start.title">Running in three steps.</h2>
+      <p class="kicker reveal">get started</p>
+      <h2 class="big reveal" data-i18n="start.title">Running in three steps.</h2>
       <ol class="start">
-        <li><div><h3 data-i18n="start.1t">Open a circuit</h3><p data-i18n-html="start.1">In the <a href="https://www.taperelay.com/console/">TapeRelay console</a>, open a circuit on X Layer. It costs 0.0813 OKB once.</p></div></li>
-        <li><div><h3 data-i18n="start.2t">Create a key</h3><p data-i18n-html="start.2">Make a developer key with <code class="inline">objects</code>, <code class="inline">release</code> and <code class="inline">pointers</code>.</p></div></li>
-        <li><div><h3 data-i18n="start.3t">Run Spool</h3><p><code class="inline wrapcode">TAPERELAY_KEY=trk1_… npx github:miracle352/spool serve --backend taperelay</code></p></div></li>
+        <li class="reveal"><div><h3 data-i18n="start.1t">Open a circuit</h3><p data-i18n-html="start.1">In the <a href="https://www.taperelay.com/console/">TapeRelay console</a>, open a circuit on X Layer. It costs 0.0813 OKB once.</p></div></li>
+        <li class="reveal"><div><h3 data-i18n="start.2t">Create a key</h3><p data-i18n-html="start.2">Make a developer key with <code class="inline">objects</code>, <code class="inline">release</code> and <code class="inline">pointers</code>.</p></div></li>
+        <li class="reveal"><div><h3 data-i18n="start.3t">Run Spool</h3><p><code class="inline">TAPERELAY_KEY=trk1_… npx spool-s3 serve --backend taperelay</code></p></div></li>
       </ol>
     </div>
   </section>
@@ -424,7 +428,7 @@ signed EIP-3009 transfer, retry
 
 <footer>
   <div class="wrap">
-    <a class="brand" href="#top"><svg class="reel"><use href="#reel"/></svg>spool</a>
+    <p class="bigmark">spool</p>
     <nav aria-label="Footer">
       <a href="https://github.com/miracle352/spool">GitHub</a>
       <a href="/console" data-i18n="nav.console">Open console</a>
@@ -440,7 +444,7 @@ signed EIP-3009 transfer, retry
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const endpoint = location.origin;
   $('#endpoint').textContent = endpoint;
-  document.querySelectorAll('.ep').forEach((e) => { e.textContent = endpoint; });
+  $('#ep2').textContent = endpoint;
 
   // ---------- i18n ----------
   const T = {
@@ -451,23 +455,20 @@ signed EIP-3009 transfer, retry
       'hero.lede': '把任何 S3 工具指向 Spool，文件就存进 <strong>TapeRelay</strong>：先加密，再复制到每一台服务器，并且一直核对。不用学任何新东西。',
       'hero.tour': '跟着看一遍', 'hero.demo': '打开在线演示',
       'live.title': '来自 TapeRelay 的实时状态',
-      'tools.title': '用你已经在用的工具。', 'tools.sub': '你这边什么都不用装。下面的 AWS CLI 会话是对 spoolhq.xyz 真实运行的，文件存在电路 1421.2.265 上；Python 那段是 Spool 用真实 AWS SDK 跑的兼容性测试。',
-      'how.app': '你的应用', 'how.appd': 'AWS CLI、各种 SDK、备份工具、智能体', 'how.spoold': '核对签名、加密、切成 1 MiB 的块',
-      'agents.tools': '工具：list_buckets、list_files、read_file、save_file、delete_file、share_link、storage_status。',
-      'price.selfp1': '现在就免费。', 'price.hostp1': '按每 GB 每月计费，用 X Layer 上的 USDT 付款。', 'price.agent': '智能体', 'price.agentp1': '用 x402 按次付费。', 'price.agentd': '这个网关上已经可用：每 MiB 0.01 USDT，不需要账号。',
+      'stats.files': '经 Spool 存储的文件', 'stats.pieces': 'TapeRelay 上的数据块，每块都按 SHA-256 核对', 'stats.servers': '每块数据都有副本的独立服务器', 'stats.checked': '距上次核对全部副本',
       'how.title': '你的应用和 X Layer 之间，只隔一个网关。', 'how.sub': '应用照旧说 S3。Spool 把每个请求变成你自己电路上的 TapeRelay 文件，并让它们一直完好。',
       'how.s1t': '说 S3 的语言', 'how.s1': '签名请求、分片上传、按范围读取、分享链接、复制。现有代码一行不用改。',
       'how.s2t': '先加密，再切块', 'how.s2': '私有桶的内容在离开网关之前就加密好，按 1 MiB 切块，正好对齐 TapeRelay 的块。',
-      'how.s3t': '守住每一份副本', 'how.s3': '每块数据都存到电路里的每一台服务器。守护进程定期核对，缺了就补。',
-      'fix.title': '普通应用会在这些地方出错。', 'fix.sub': 'TapeRelay 强大而且很新。每一行是它留给你自己处理的事，以及 Spool 怎么处理。',
+      'how.s3t': '守住每一份副本', 'how.s3': '每块数据都存到电路里的每一台服务器。守护进程定期核对，缺了就补。', 'flow.app': '你的应用',
+      'fix.title': '那些容易踩的坑，已经替你填好。', 'fix.sub': 'TapeRelay 强大而且很新。下面是普通应用容易出错的地方，以及 Spool 的做法。',
       'found.title': '删一个文件，可能悄悄弄坏另一个。', 'found.sub': 'TapeRelay 在同一个电路里只存一份相同的块。它的删除接口会释放文件的全部块，除非你列出所有共用这些块的其他文件。大多数应用不会这么做。我们用官方客户端复现了这个问题；Spool 给每一块记引用次数，所以不会发生。', 'found.cta': '查看复现代码',
       'agents.title': '智能体也能把文件存到 X Layer。', 'agents.sub': 'MCP 服务让 Claude 或任何智能体有地方存文件。x402 让智能体自己用 X Layer 上的 USDT 付存储费，不需要账号。',
       'agents.x402note': '签名、金额、收款地址、有效期、未用过的 nonce，以及付款方在 X Layer 上的 USDT0 余额，都会在接受上传前逐一核对。',
       'agents.mcp': '把 Spool 加到任何 MCP 客户端。智能体就能列出、读取和保存你桶里的文件。', 'agents.x402': '没有密钥时，上传会收到一个付款请求。智能体在 X Layer 上签一笔 USDT0 转账，再重试一次。',
-      'price.title': '用 USDT 付款。不用信用卡，不用 AWS 账号。', 
-      'price.self': '自己部署', 'price.selfp': '开源，MIT 许可。用你自己的电路，部署在你的应用旁边，密钥从不离开你的机器。',
-      'price.host': '托管服务', 'price.hostd': '我们运行网关，你拿到地址和密钥。黑客松之后先向第一批团队开放。',
-      'price.free': 'TapeRelay 测试期内，每台服务器给每个电路 5 GiB 免费空间，所以试用 Spool 只需要一次性的电路费用。',
+      'price.title': '用 USDT 付款。不用信用卡，不用 AWS 账号。', 'price.sub': '底层存储来自 TapeRelay，用 $BEM 结算，这些都由 Spool 替你处理。',
+      'price.self': '自己部署', 'price.selfp': '开源，MIT 许可。用你自己的电路，部署在你的应用旁边。', 'price.self1': '密钥从不离开你的机器', 'price.self2': '自带本地测试节点',
+      'price.host': '托管服务', 'price.hostp': '按 GB 计费', 'price.hostd': '我们运行网关，你拿到地址和密钥，每月用 X Layer 上的 USDT 付款。', 'price.host1': '副本由我们核对和修复', 'price.host2': '智能体可用 x402 按次付费',
+      'price.free': '免费开始', 'price.freep': '测试期内，每台 TapeRelay 服务器给每个电路 5 GiB 免费空间。', 'price.free1': '足够试遍所有工具', 'price.free2': '需要更多时再升级',
       'start.title': '三步跑起来。', 'start.1t': '开通电路', 'start.1': '在 <a href="https://www.taperelay.com/console/">TapeRelay 控制台</a> 开通一个 X Layer 上的电路，一次性花费 0.0813 OKB。',
       'start.2t': '生成密钥', 'start.2': '生成一把开发者密钥，勾选 <code class="inline">objects</code>、<code class="inline">release</code> 和 <code class="inline">pointers</code>。', 'start.3t': '运行 Spool',
       'foot.built': '为 X Layer TapeOut Accelerate 而做',
@@ -523,11 +524,10 @@ signed EIP-3009 transfer, retry
   }
   let fixesSeen = false;
 
-  // ---------- tool sessions ----------
-  document.querySelectorAll('.shell-tabs button').forEach((b) => b.addEventListener('click', () => {
-    document.querySelectorAll('.shell-tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
-    document.querySelectorAll('.shell pre').forEach((p) => { p.hidden = p.dataset.pane !== b.dataset.tab; });
-  }));
+  // ---------- marquee ----------
+  const tools = ['AWS CLI', 'rclone', 'restic', 'boto3', 'AWS SDK for JavaScript', 'Cyberduck', 'Nextcloud', 'Mastodon', 'Strapi', 'Go SDK', 'Java SDK', 'Terraform state'];
+  const row = $('#marquee');
+  for (let r = 0; r < 2; r++) for (const t of tools) { const s = document.createElement('span'); s.textContent = t; row.append(s); const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('class', 'sep'); e.setAttribute('aria-hidden', 'true'); e.innerHTML = '<use href="#reel"/>'; row.append(e); }
 
   // ---------- tape field (hero background) ----------
   const cv = $('#field'), ctx = cv.getContext('2d');
@@ -574,6 +574,26 @@ signed EIP-3009 transfer, retry
   layout(); addEventListener('resize', layout);
   requestAnimationFrame(draw);
 
+  // ---------- pipeline packets ----------
+  const packets = $('#packets');
+  function sendPacket() {
+    if (reduce || document.hidden) return;
+    const ns = 'http://www.w3.org/2000/svg';
+    const make = (pathId, delay, color) => {
+      const c = document.createElementNS(ns, 'rect'); c.setAttribute('width', 14); c.setAttribute('height', 18); c.setAttribute('rx', 3); c.setAttribute('x', -7); c.setAttribute('y', -9); c.setAttribute('fill', color);
+      const m = document.createElementNS(ns, 'animateMotion'); m.setAttribute('dur', '1.4s'); m.setAttribute('begin', `${delay}s`); m.setAttribute('fill', 'freeze');
+      const mp = document.createElementNS(ns, 'mpath'); mp.setAttribute('href', '#' + pathId); m.append(mp); c.append(m);
+      c.setAttribute('opacity', 0);
+      const a = document.createElementNS(ns, 'set'); a.setAttribute('attributeName', 'opacity'); a.setAttribute('to', 1); a.setAttribute('begin', `${delay}s`); c.append(a);
+      packets.append(c); setTimeout(() => c.remove(), (delay + 2) * 1000);
+      return c;
+    };
+    const base = packets.ownerSVGElement.getCurrentTime();
+    make('w1', base, '#f2a541');
+    for (const w of ['w2', 'w3', 'w4']) make(w, base + 1.3, '#5cc6a6');
+  }
+  setInterval(sendPacket, 2200); sendPacket();
+
   // ---------- scroll reveals ----------
   var io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); if (e.target.classList.contains('fix')) fixesSeen = true; } }), { threshold: 0.15 });
   document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
@@ -582,6 +602,14 @@ signed EIP-3009 transfer, retry
   const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`; };
   const fmtB = (n) => { if (n == null) return ''; if (n < 1024) return `${n} B`; const u = ['KiB', 'MiB', 'GiB']; let i = -1; do { n /= 1024; i++; } while (n >= 1024 && i < 2); return `${n.toFixed(1)} ${u[i]}`; };
   const words = { put: 'stored', get: 'read', delete: 'deleted', release: 'released unused pieces', copy: 'copied', 'create-bucket': 'bucket created', repair: 'repaired pieces', 'delete-bucket': 'bucket deleted' };
+  const counted = {};
+  function countTo(el, to) {
+    const from = counted[el.dataset.count] ?? 0; counted[el.dataset.count] = to;
+    if (reduce || from === to) { el.textContent = to.toLocaleString(); return; }
+    const t0 = performance.now();
+    const step = (t) => { const p = Math.min(1, (t - t0) / 1400); const e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(from + (to - from) * e).toLocaleString(); if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
   let last = null;
   async function refresh() {
     let s;
@@ -625,20 +653,15 @@ signed EIP-3009 transfer, retry
       const tx = document.createElement('span'); tx.textContent = `${words[e.type] || e.type}${e.size ? ` ${fmtB(e.size)}` : ''}${e.sealed ? ', encrypted' : ''}`;
       li.append(tm, tx); log.append(li);
     }
-    // one plain line of facts under the log
-    const f = $('#facts'); f.replaceChildren();
-    const k = s.keeper;
-    const bits = [[s.catalog.objects, s.catalog.objects === 1 ? ' file, ' : ' files, '], [s.catalog.storedObjects, ' pieces on '], [servers.length, servers.length === 1 ? ' server' : ' servers']];
-    for (const [n, t] of bits) { const b = document.createElement('b'); b.textContent = n.toLocaleString(); f.append(b, t); }
-    f.append(k ? `, all checked ${ago(k.at)} ago.` : '.');
-    const fr = $('#flow-relays');
-    if (fr && s.servers.length && fr.dataset.n !== String(s.servers.length)) {
-      fr.dataset.n = String(s.servers.length); fr.replaceChildren();
-      for (const srv of s.servers.slice(0, 5)) { const h = document.createElement('div'); h.className = 'hop relay'; const [host] = srv.split(':'); const [a, ...rest] = host.split('.'); h.innerHTML = '<b></b><span></span>'; h.querySelector('b').textContent = a; h.querySelector('span').textContent = rest.join('.'); fr.append(h); }
-    }
+    // stats
+    countTo(document.querySelector('[data-count="files"]'), s.catalog.objects);
+    countTo(document.querySelector('[data-count="pieces"]'), s.catalog.storedObjects);
+    countTo(document.querySelector('[data-count="servers"]'), servers.length);
+    $('#checked').textContent = s.keeper ? ago(s.keeper.at) : '–';
     if (s.demo) $('#demo-btn').href = '/console?demo=1';
   }
   refresh(); setInterval(refresh, 15000);
+  setInterval(() => { if (last?.keeper) $('#checked').textContent = ago(last.keeper.at); }, 1000);
 
   // ---------- typed ticker effect on first load ----------
   // (the text itself updates from live data; the caret blinks)
@@ -649,7 +672,7 @@ signed EIP-3009 transfer, retry
       ['#hero-title', 'The whole idea', 'Spool is a drop-in S3 endpoint. Anything that can talk to Amazon S3 can store its files on TapeRelay, on X Layer.'],
       ['.swap', 'One line changes', 'This is the entire migration: the endpoint moves from Amazon to Spool. Code, tools and habits stay the same.'],
       ['#live', 'Running on mainnet right now', 'These tracks are the real TapeRelay servers on this gateway\'s circuit. Green means every piece is there, checked by the keeper.'],
-      ['#tools', 'The tools you already have', 'A real AWS CLI session against this gateway, and the compatibility suite that runs with the real AWS SDK.'],
+      ['#stats', 'Live numbers, not marketing', 'Every number here comes from the gateway itself. Nothing is made up.'],
       ['#how', 'How a file travels', 'Your app speaks S3, Spool encrypts and chunks, and every piece goes to every server on your circuit.'],
       ['#fixes', 'Built around TapeRelay\'s edges', 'Encryption by default, safe deletes, repair, backups and local test nodes: the things an ordinary app would get wrong.'],
       ['#found', 'Found while building', 'A delete in TapeRelay can quietly break other files. We reproduced it, and Spool prevents it.'],
@@ -661,7 +684,7 @@ signed EIP-3009 transfer, retry
       ['#hero-title', '一句话说清楚', 'Spool 是一个可以直接替换的 S3 地址。能连 Amazon S3 的东西，都能把文件存进 X Layer 上的 TapeRelay。'],
       ['.swap', '只改一行', '整个迁移就这一行：地址从 Amazon 换成 Spool。代码、工具和习惯都不用变。'],
       ['#live', '此刻正在主网上运行', '这几条轨道就是这个网关电路上的真实 TapeRelay 服务器。绿色表示每一块都在，由守护进程核对过。'],
-      ['#tools', '用你已有的工具', '这是对这个网关真实运行的 AWS CLI 会话，以及用真实 AWS SDK 跑的兼容性测试。'],
+      ['#stats', '实时数字，不是宣传', '这里的每个数字都直接来自网关本身。'],
       ['#how', '一个文件怎么走', '应用说 S3，Spool 加密并切块，每一块都存到电路上的每一台服务器。'],
       ['#fixes', '围绕 TapeRelay 的边角设计', '默认加密、安全删除、自动修复、备份和本地测试节点：普通应用容易出错的地方。'],
       ['#found', '开发中发现的问题', 'TapeRelay 里的一次删除可能悄悄弄坏别的文件。我们复现了它，Spool 能防止它。'],
