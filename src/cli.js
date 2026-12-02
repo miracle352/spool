@@ -13,7 +13,7 @@ import { writeFile, stat } from 'node:fs/promises';
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    port: { type: 'string', default: process.env.SPOOL_PORT || '9000' },
+    port: { type: 'string', default: process.env.SPOOL_PORT || process.env.PORT || '9000' },
     host: { type: 'string', default: process.env.SPOOL_HOST || '0.0.0.0' },
     data: { type: 'string', default: process.env.SPOOL_DATA || './.spool' },
     backend: { type: 'string', default: process.env.SPOOL_BACKEND || 'local' },
