@@ -515,10 +515,11 @@
     e.preventDefault();
     const f = new FormData(e.target);
     $('#signin-error').textContent = '';
-    try { await signIn(f.get('ak').trim(), f.get('sk').trim()); await boot(); maybeFirstTour(); }
+    try { await signIn(f.get('ak').trim(), f.get('sk').trim()); store.del('spool-signed-out'); await boot(); maybeFirstTour(); }
     catch (err) { $('#signin-error').textContent = err.status === 403 ? 'Those keys do not match this gateway. Check them with `spool keys`.' : `Could not reach the gateway: ${err.message}`; }
   });
-  $('#signout-btn').addEventListener('click', () => { store.del('spool-creds'); location.reload(); });
+  // Sign out for real: forget the keys in this tab and drop ?demo / ?trial from the address, or the reload signs straight back in.
+  $('#signout-btn').addEventListener('click', () => { store.del('spool-creds'); store.set('spool-signed-out', '1'); location.replace(location.pathname); });
 
   // ---------- data ----------
   async function loadBuckets() {
@@ -1086,7 +1087,6 @@
     if (savedTrial) { store.del('spool-signed-out'); signIn(savedTrial.accessKey, savedTrial.secretKey).then(boot, () => { local.del('spool-trial'); location.reload(); }); }
     else startTrial();
   });
-  $('#signout-btn').addEventListener('click', () => store.set('spool-signed-out', '1'));
 
   $('#home-link').href = ENDPOINT + '/';
   const params = new URLSearchParams(location.search);
@@ -1096,6 +1096,7 @@
   else if (params.has('trial') || (!store.get('spool-creds') && savedTrial && !params.has('demo') && !store.get('spool-signed-out'))) {
     signIn(savedTrial.accessKey, savedTrial.secretKey).then(boot).then(() => { history.replaceState(null, '', HERE); }, () => { local.del('spool-trial'); $('#signin').hidden = false; });
   } else if (params.has('demo')) {
+    store.del('spool-signed-out');
     fetch(ENDPOINT + '/_spool/public').then((r) => r.json()).then(async (p) => {
       if (!p.demo) { $('#signin').hidden = false; return; }
       try { await signIn(p.demo.accessKey, p.demo.secretKey); await boot(); maybeFirstTour(); }
