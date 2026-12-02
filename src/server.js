@@ -55,6 +55,7 @@ export class Spool {
     this.gcQueue = new Set();
     this.events = []; // recent activity for the console
     this.started = Date.now();
+    try { this.publicUrl = process.env.SPOOL_PUBLIC_URL ? new URL(process.env.SPOOL_PUBLIC_URL) : null; } catch { this.publicUrl = null; }
   }
 
   // ---------- garbage collection (safe releases) ----------
@@ -154,6 +155,7 @@ export class Spool {
     let bucket = '', key = '';
     try {
       if (req.method === 'OPTIONS') return this.preflight(req, res);
+      if (this.redirectToPublicHost(req, res, rawPath, rawQuery)) return;
       if (req.method === 'GET' && (rawPath === '/console' || rawPath === '/console/')) return await this.consolePage(res);
       if (req.method === 'GET' && rawPath === '/' && !req.headers.authorization && !rawQuery && /text\/html/.test(req.headers.accept || '')) {
         return await this.staticPage(res, 'landing.html');
@@ -671,6 +673,24 @@ export class Spool {
   }
 
   // ---------- console API ----------
+  /**
+   * Browser pages only: if SPOOL_PUBLIC_URL is set (e.g. https://spoolhq.xyz) and someone opens the landing page or
+   * console on another host name (like the raw onrender.com address), send them to the public one. S3 API calls are
+   * never redirected, so tools already pointed at the old address keep working.
+   */
+  redirectToPublicHost(req, res, rawPath, rawQuery) {
+    const pub = this.publicUrl;
+    if (!pub || req.method !== 'GET' || req.headers.authorization) return false;
+    const page = rawPath === '/console' || rawPath === '/console/' ||
+      (rawPath === '/' && !rawQuery && /text\/html/.test(req.headers.accept || ''));
+    if (!page) return false;
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+    if (!host || host === pub.host || host.startsWith('localhost') || host.startsWith('127.')) return false;
+    res.writeHead(301, { Location: pub.origin + rawPath + (rawQuery ? '?' + rawQuery : ''), 'Content-Length': 0 });
+    res.end();
+    return true;
+  }
+
   async consolePage(res) { return this.staticPage(res, 'console.html'); }
 
   async staticPage(res, name) {
