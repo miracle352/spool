@@ -727,6 +727,30 @@ export class Spool {
 
   async consolePage(res) { return this.staticPage(res, 'console.html'); }
 
+  /** The files a DeWEB publish would write: Spool's own console, or the objects under a bucket prefix. */
+  async dewebFiles(q, req) {
+    if (q.get('source') === 'console') {
+      const { readFile } = await import('node:fs/promises');
+      const endpoint = this.publicUrl?.origin || `https://${String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim()}`;
+      let html = await readFile(new URL('./console.html', import.meta.url), 'utf8');
+      html = html.replace('<head>', `<head>\n<meta name="spool-endpoint" content="${endpoint.replace(/[^A-Za-z0-9:/.\-]/g, '')}">`);
+      return [{ path: 'index.html', contentType: 'text/html', bytes: Buffer.from(html) }];
+    }
+    const bucket = q.get('bucket'), prefix = q.get('prefix') || '';
+    let dest = (q.get('dest') || '').replace(/^\/+/, '');
+    if (dest && !dest.endsWith('/')) dest += '/';
+    const b = this.needBucket(bucket);
+    const files = [];
+    for (const [key, e] of [...b.objects.entries()].sort(([a], [c]) => (a < c ? -1 : 1))) {
+      if (!key.startsWith(prefix) || key.endsWith('/') || !e.size) continue;
+      const chunks = [];
+      for await (const c of this.readEntry(e, 0, e.size)) chunks.push(c);
+      files.push({ path: dest + key.slice(prefix.length), contentType: e.contentType || 'application/octet-stream', bytes: Buffer.concat(chunks) });
+      if (files.length > 200) throw new Error('One publish is limited to 200 files.');
+    }
+    return files;
+  }
+
   async staticPage(res, name) {
     const { readFile } = await import('node:fs/promises');
     const html = await readFile(new URL('./' + name, import.meta.url));
@@ -785,6 +809,20 @@ export class Spool {
         shared: e.objects.filter((h) => (this.catalog.refs.get(h) || 0) > 1).length, health,
         share: e.share?.url ? { url: e.share.url, at: e.share.at, objects: e.share.objects?.length || 0 } : null,
       });
+    }
+    if (rawPath === '/_spool/deweb') {
+      if (this.readOnlyKeys?.has(who.accessKey)) throw new S3Error('AccessDenied', 'Publishing to DeWEB needs the owner\'s keys.', 403);
+      const account = this.backend.describe().account;
+      if (this.backend.describe().kind !== 'taperelay' || !account || /devnode|local/i.test(this.backend.describe().network || '')) {
+        return send(400, { error: 'Publishing to DeWEB needs this gateway to run on your X Layer circuit (backend taperelay).' });
+      }
+      this.deweb ??= new (await import('./deweb.js')).DeWeb({ account });
+      try {
+        const files = await this.dewebFiles(q, req);
+        return send(200, await this.deweb.plan(files));
+      } catch (err) {
+        return send(400, { error: err.message });
+      }
     }
     if (rawPath === '/_spool/share' && req.method === 'POST') {
       const bucket = q.get('bucket'), key = q.get('key');

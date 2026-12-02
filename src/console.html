@@ -166,6 +166,19 @@
   .share strong { color: var(--ink); margin-right: 4px; }
   .read-only .owner-only { display: none !important; }
   .trial #new-bucket, .trial #sweep-btn, .trial .owner-only { display: none !important; }
+  .seg { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 4px; }
+  .seg label { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 999px; padding: 7px 14px; font-size: 14px; cursor: pointer; }
+  .seg label:has(input:checked) { border-color: var(--signal); background: var(--signal-soft); }
+  .seg input { accent-color: var(--signal); margin: 0; }
+  .dw-out { margin-top: 16px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--deep); padding: 14px; display: grid; gap: 10px; font-size: 13.5px; }
+  .dw-out table { font-size: 13px; }
+  .dw-out td, .dw-out th { padding: 5px 8px; }
+  .dw-out .sum { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; }
+  .dw-out .sum dt { color: var(--muted); } .dw-out .sum dd { margin: 0; font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+  .dw-out ol { margin: 0; padding-left: 20px; max-height: 160px; overflow: auto; font: 12px/1.6 var(--mono); color: var(--muted); }
+  .dw-out li.done { color: var(--verified); } .dw-out li.now { color: var(--signal); }
+  .dw-out .ok { color: var(--verified); font-weight: 600; } .dw-out .bad { color: var(--danger); }
+  .ondeweb { font-size: 12px; color: var(--verified); border: 1px solid rgba(92, 198, 166, 0.35); border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
   .trial-card { border-color: rgba(242, 165, 65, 0.35); background: linear-gradient(180deg, rgba(242, 165, 65, 0.08), transparent); }
   .trial-card p { margin: 0; font-size: 13px; color: var(--muted); }
   .trial-card .big { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
@@ -279,15 +292,16 @@
       <p class="muted" style="margin:0 0 4px">No keys yet? Get your own private bucket in one click. No wallet needed.</p>
       <button class="btn primary trial-btn" type="button" id="trial-btn">Get a free test key</button>
     </div>
-    <p class="alt muted" id="demo-alt" hidden>Just looking? <a href="/console?demo=1">Open the read-only demo</a>.</p>
+    <p class="alt muted" id="demo-alt" hidden>Just looking? <a href="?demo=1">Open the read-only demo</a>.</p>
   </form>
 </div>
 
 <div id="app" hidden>
   <header class="top">
-    <a class="mark" href="/"><svg class="reel" width="24" height="24" style="color:var(--signal)"><use href="#reel"/></svg>spool</a>
+    <a class="mark" id="home-link" href="/"><svg class="reel" width="24" height="24" style="color:var(--signal)"><use href="#reel"/></svg>spool</a>
     <div class="chip" id="backend">Connecting…</div>
     <span class="ro-badge">Read-only demo</span>
+    <span class="ondeweb" id="ondeweb" hidden>Running on X Layer DeWEB</span>
     <div class="spacer"></div>
     <button class="btn" id="tour-btn-console">Tour</button>
     <button class="btn" id="connect-btn">Connect a tool</button>
@@ -325,6 +339,7 @@
       <div class="toolbar">
         <nav class="crumbs" id="crumbs" aria-label="Location"></nav>
         <label class="filter" id="filter-wrap" hidden><svg><use href="#i-search"/></svg><input id="filter" type="search" placeholder="Filter this folder" aria-label="Filter files in this folder"></label>
+        <button class="btn owner-only" id="deweb-btn" hidden>Publish to DeWEB</button>
         <label class="btn primary" tabindex="0" id="upload-label"><svg><use href="#i-up"/></svg>Upload files<input type="file" id="file-input" multiple hidden></label>
       </div>
       <div class="summary" id="summary"></div>
@@ -343,6 +358,24 @@
     <label class="field">Access<select name="access"><option value="private">Private (encrypted)</option><option value="public">Public</option></select></label>
     <div class="row"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Create bucket</button></div>
   </form>
+</dialog>
+
+<dialog id="deweb-dialog">
+  <h2>Publish to DeWEB</h2>
+  <p class="muted">Files become a website on X Layer, stored on chain at your circuit and checked byte by byte by TapeKit when someone opens it. Your wallet signs each write. Spool never holds your key.</p>
+  <div class="seg" role="radiogroup" aria-label="What to publish">
+    <label><input type="radio" name="dw-src" value="bucket" checked> <span id="dw-src-bucket">Files in this folder</span></label>
+    <label><input type="radio" name="dw-src" value="console"> This Spool console</label>
+  </div>
+  <label class="field" id="dw-dest-wrap">Folder on your DeWEB site (empty for the top level)<input id="dw-dest" spellcheck="false" placeholder="my-site/"></label>
+  <div class="row" style="justify-content:flex-start"><button class="btn" id="dw-plan">Check what it takes</button></div>
+  <div id="dw-plan-out" class="dw-out" hidden></div>
+  <div class="row" id="dw-actions" hidden>
+    <span class="muted" id="dw-wallet" style="margin-right:auto;font-size:13px"></span>
+    <button class="btn" id="dw-connect">Connect wallet</button>
+    <button class="btn primary" id="dw-go" disabled>Publish</button>
+  </div>
+  <div class="row"><button class="btn" id="dw-close">Close</button></div>
 </dialog>
 
 <dialog id="keys-dialog">
@@ -370,6 +403,11 @@
 <script>
 (() => {
   const $ = (s) => document.querySelector(s);
+  // Served by a Spool gateway, the console talks to its own origin. Published on DeWEB, it carries the gateway's address.
+  const ENDPOINT = (document.querySelector('meta[name="spool-endpoint"]')?.content || location.origin).replace(/\/+$/, '');
+  const EP_HOST = new URL(ENDPOINT).host;
+  const ON_DEWEB = ENDPOINT !== location.origin;
+  const HERE = location.pathname;
   const enc = new TextEncoder();
   const store = {
     get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
@@ -400,7 +438,7 @@
     const scope = `${date}/us-east-1/s3/aws4_request`;
     const headers = { 'x-amz-content-sha256': 'UNSIGNED-PAYLOAD', 'x-amz-date': amz };
     const signed = 'host;x-amz-content-sha256;x-amz-date';
-    const creq = [method, path, queryOf(query), `host:${location.host}\nx-amz-content-sha256:UNSIGNED-PAYLOAD\nx-amz-date:${amz}\n`, signed, 'UNSIGNED-PAYLOAD'].join('\n');
+    const creq = [method, path, queryOf(query), `host:${EP_HOST}\nx-amz-content-sha256:UNSIGNED-PAYLOAD\nx-amz-date:${amz}\n`, signed, 'UNSIGNED-PAYLOAD'].join('\n');
     const sts = ['AWS4-HMAC-SHA256', amz, scope, await sha256(creq)].join('\n');
     const sig = hex(await hmac(await signingKey(date), sts));
     headers.Authorization = `AWS4-HMAC-SHA256 Credential=${creds.ak}/${scope}, SignedHeaders=${signed}, Signature=${sig}`;
@@ -411,15 +449,15 @@
     const scope = `${date}/us-east-1/s3/aws4_request`;
     const path = pathOf(bucket, key);
     const q = { ...extra, 'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': `${creds.ak}/${scope}`, 'X-Amz-Date': amz, 'X-Amz-Expires': String(expires), 'X-Amz-SignedHeaders': 'host' };
-    const creq = ['GET', path, queryOf(q), `host:${location.host}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+    const creq = ['GET', path, queryOf(q), `host:${EP_HOST}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
     const sts = ['AWS4-HMAC-SHA256', amz, scope, await sha256(creq)].join('\n');
     const sig = hex(await hmac(await signingKey(date), sts));
-    return `${location.origin}${path}?${queryOf(q)}&X-Amz-Signature=${sig}`;
+    return `${ENDPOINT}${path}?${queryOf(q)}&X-Amz-Signature=${sig}`;
   }
   async function s3(method, path, query = {}, { body, headers = {} } = {}) {
     const h = { ...(await signHeaders(method, path, query)), ...headers };
     const qs = queryOf(query);
-    const res = await fetch(path + (qs ? '?' + qs : ''), { method, headers: h, body });
+    const res = await fetch(ENDPOINT + path + (qs ? '?' + qs : ''), { method, headers: h, body });
     if (!res.ok) {
       const text = await res.text();
       const doc = new DOMParser().parseFromString(text, 'application/xml');
@@ -608,6 +646,8 @@
     renderCrumbs();
     const box = $('#listing'); box.replaceChildren();
     $('#upload-label').hidden = !state.bucket;
+    const be = state.status?.backend;
+    $('#deweb-btn').hidden = !state.bucket || !(be && be.kind === 'taperelay' && !/devnode|local/i.test(be.network || ''));
     $('#filter-wrap').hidden = !all || (!all.dirs.length && !all.files.length);
     const q = ($('#filter').value || '').trim().toLowerCase();
     const summary = $('#summary');
@@ -762,7 +802,7 @@
       const headers = await signHeaders('PUT', path, {});
       await new Promise((resolve) => {
         const xhr = new XMLHttpRequest();
-        xhr.open('PUT', path);
+        xhr.open('PUT', ENDPOINT + path);
         for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
         xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
         xhr.upload.onprogress = (e) => { if (e.lengthComputable) { const p = Math.round((e.loaded / e.total) * 100); bar.style.width = p + '%'; pct.textContent = p < 100 ? p + '%' : 'Storing'; } };
@@ -810,7 +850,7 @@
 
   // ---------- connect snippets ----------
   function snippets() {
-    const ep = location.origin;
+    const ep = ENDPOINT;
     const ak = creds.ak;
     return {
       'AWS CLI': `export AWS_ACCESS_KEY_ID=${ak}\nexport AWS_SECRET_ACCESS_KEY=<your secret>\nexport AWS_ENDPOINT_URL=${ep}\nexport AWS_DEFAULT_REGION=us-east-1\nexport AWS_REQUEST_CHECKSUM_CALCULATION=when_required\n\naws s3 mb s3://backups\naws s3 sync ./photos s3://backups/photos`,
@@ -897,7 +937,112 @@
     let seen = true; try { seen = !!localStorage.getItem('spool-tour-console'); localStorage.setItem('spool-tour-console', '1'); } catch {}
     if (!seen) setTimeout(() => { if (tourI < 0) tourStart(); }, 1200);
   }
-  fetch('/_spool/public').then((r) => r.json()).then((p) => { if (p.demo) $('#demo-alt').hidden = false; if (p.trials) $('#trial-alt').hidden = false; }).catch(() => {});
+  fetch(ENDPOINT + '/_spool/public').then((r) => r.json()).then((p) => { if (p.demo) $('#demo-alt').hidden = false; if (p.trials) $('#trial-alt').hidden = false; }).catch(() => {});
+
+  // ---------- publish to DeWEB ----------
+  // The gateway plans (reads the chain with TapeKit, returns the exact transactions); the wallet signs and sends them.
+  const wallet = () => window.okxwallet || window.ethereum || null;
+  let dw = { plan: null, account: null, busy: false };
+  const short = (a) => a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '';
+  function dwSource() { return document.querySelector('input[name="dw-src"]:checked').value; }
+  function dwQuery() {
+    return dwSource() === 'console' ? { source: 'console' } : { source: 'bucket', bucket: state.bucket, prefix: state.prefix, dest: $('#dw-dest').value.trim() };
+  }
+  function dwRender(plan, extra) {
+    const box = $('#dw-plan-out'); box.hidden = false; box.replaceChildren();
+    const p = plan; const s = p.site;
+    const left = Number(BigInt(s.balance)) / 1e18;
+    box.append(el('dl', { class: 'sum' },
+      el('dt', {}, 'Website'), el('dd', {}, el('a', { href: s.url, target: '_blank', rel: 'noopener', style: 'color:var(--signal)' }, s.url)),
+      el('dt', {}, 'On chain as'), el('dd', {}, `${s.tape}  (container ${short(s.container)})`),
+      el('dt', {}, 'Owner wallet'), el('dd', {}, s.holder),
+      el('dt', {}, 'To write'), el('dd', {}, p.txs.length ? `${p.txs.length} transaction${p.txs.length === 1 ? '' : 's'}, ${fmtBytes(p.bytes)}` : 'nothing, everything is already on chain'),
+      el('dt', {}, 'Estimated gas'), el('dd', {}, p.txs.length ? `about ${p.estimate.okb.toFixed(5)} OKB (wallet has ${left.toFixed(4)} OKB)` : '0'),
+      ...(s.paid ? [] : [el('dt', {}, 'DeWEB name'), el('dd', {}, `not turned on yet; the first transaction turns it on (fee on X Layer: ${BigInt(s.monthlyFee) === 0n ? 'none' : s.monthlyFee + ' wei a month'})`)]),
+    ));
+    box.append(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Path'), el('th', { class: 'num' }, 'Size'), el('th', {}, 'State'))),
+      el('tbody', {}, p.files.map((f) => el('tr', {}, el('td', { class: 'mono' }, f.path), el('td', { class: 'num' }, fmtBytes(f.size)), el('td', { class: f.txs ? '' : 'ok' }, f.txs ? `${f.state}, ${f.txs} tx` : 'on chain'))))));
+    if (extra) box.append(extra);
+    $('#dw-actions').hidden = !p.txs.length;
+    $('#dw-go').textContent = `Publish (${p.txs.length} transaction${p.txs.length === 1 ? '' : 's'})`;
+    dwWalletState();
+  }
+  function dwWalletState() {
+    const p = dw.plan; if (!p) return;
+    const holder = p.site.holder.toLowerCase();
+    if (!wallet()) { $('#dw-wallet').textContent = 'No wallet found. Open this page in OKX Wallet or a browser with a wallet.'; $('#dw-connect').hidden = true; $('#dw-go').disabled = true; return; }
+    $('#dw-connect').hidden = !!dw.account;
+    if (!dw.account) { $('#dw-wallet').textContent = `Connect ${short(p.site.holder)}, the wallet that owns ${p.site.name}.`; $('#dw-go').disabled = true; return; }
+    const ok = dw.account.toLowerCase() === holder;
+    $('#dw-wallet').textContent = ok ? `Connected ${short(dw.account)}, owner of ${p.site.name}.` : `Connected ${short(dw.account)}, but ${p.site.name} belongs to ${short(p.site.holder)}. Switch accounts in your wallet.`;
+    $('#dw-go').disabled = !ok || dw.busy;
+  }
+  async function dwPlan() {
+    const b = $('#dw-plan'); b.disabled = true; b.textContent = 'Reading X Layer…';
+    try {
+      const r = await (await s3('GET', '/_spool/deweb', dwQuery())).json();
+      if (r.error) throw new Error(r.error);
+      dw.plan = r; dwRender(r);
+    } catch (e) { const box = $('#dw-plan-out'); box.hidden = false; box.replaceChildren(el('p', { class: 'bad', style: 'margin:0' }, e.message)); $('#dw-actions').hidden = true; }
+    b.disabled = false; b.textContent = 'Check again';
+  }
+  async function dwConnect() {
+    try {
+      const w = wallet();
+      const [a] = await w.request({ method: 'eth_requestAccounts' });
+      dw.account = a;
+      try { await w.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0xc4' }] }); }
+      catch (e) {
+        if (e.code === 4902) await w.request({ method: 'wallet_addEthereumChain', params: [{ chainId: '0xc4', chainName: 'X Layer', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: ['https://rpc.xlayer.tech'], blockExplorerUrls: ['https://www.oklink.com/xlayer'] }] });
+        else throw e;
+      }
+      w.on?.('accountsChanged', (as) => { dw.account = as[0] || null; dwWalletState(); });
+    } catch (e) { toast(e.message || 'Wallet connection was cancelled', true); }
+    dwWalletState();
+  }
+  async function dwPublish() {
+    const w = wallet(), p = dw.plan;
+    if (!w || !p) return;
+    dw.busy = true; dwWalletState();
+    const list = el('ol', {}, p.txs.map((t) => el('li', {}, t.label)));
+    dwRender(p, list);
+    $('#dw-go').disabled = true;
+    try {
+      const chain = await w.request({ method: 'eth_chainId' });
+      if (chain !== '0xc4') throw new Error('Switch your wallet to X Layer first.');
+      for (let i = 0; i < p.txs.length; i++) {
+        const li = list.children[i]; li.className = 'now'; li.scrollIntoView({ block: 'nearest' });
+        const t = p.txs[i];
+        const hash = await w.request({ method: 'eth_sendTransaction', params: [{ from: dw.account, to: t.to, data: t.data, value: t.value }] });
+        let rc = null;
+        for (let k = 0; k < 120 && !rc; k++) { await new Promise((r) => setTimeout(r, 1500)); rc = await w.request({ method: 'eth_getTransactionReceipt', params: [hash] }); }
+        if (!rc) throw new Error(`No receipt yet for ${hash}. Check your wallet, then press Check again: finished parts are kept.`);
+        if (rc.status !== '0x1') throw new Error(`Transaction ${i + 1} failed on chain (${hash}). Press Check again to continue from where it stopped.`);
+        li.className = 'done'; li.textContent = `${t.label}  ✓`;
+      }
+      const after = await (await s3('GET', '/_spool/deweb', dwQuery())).json();
+      dw.plan = after;
+      const done = el('p', { class: after.txs.length ? 'bad' : 'ok', style: 'margin:0' }, after.txs.length ? 'Some parts are not on chain yet. Press Check again.' : 'Published. Every file on chain matches, checked against X Layer.');
+      dwRender(after, done);
+      if (!after.txs.length) toast('Published to DeWEB');
+    } catch (e) {
+      toast(e.message || 'Publishing stopped', true);
+      list.append(el('li', { class: 'bad' }, e.message || 'Publishing stopped'));
+    }
+    dw.busy = false; dwWalletState();
+  }
+  $('#deweb-btn').addEventListener('click', () => {
+    dw.plan = null; $('#dw-plan-out').hidden = true; $('#dw-actions').hidden = true; $('#dw-plan').textContent = 'Check what it takes';
+    $('#dw-src-bucket').textContent = `Files in ${state.bucket}${state.prefix ? '/' + state.prefix : ''}`;
+    if (!$('#dw-dest').value) $('#dw-dest').value = `${state.bucket}/`;
+    $('#deweb-dialog').showModal();
+  });
+  document.querySelectorAll('input[name="dw-src"]').forEach((r) => r.addEventListener('change', () => { $('#dw-dest-wrap').hidden = dwSource() === 'console'; dw.plan = null; $('#dw-plan-out').hidden = true; $('#dw-actions').hidden = true; }));
+  $('#dw-plan').addEventListener('click', dwPlan);
+  $('#dw-connect').addEventListener('click', dwConnect);
+  $('#dw-go').addEventListener('click', dwPublish);
+  $('#dw-close').addEventListener('click', () => $('#deweb-dialog').close());
+  $('#ondeweb').hidden = !ON_DEWEB;
 
   // ---------- self-serve test keys ----------
   const local = {
@@ -907,7 +1052,7 @@
   };
   const savedTrial = (() => { try { const t = JSON.parse(local.get('spool-trial') || 'null'); return t && t.expires > Date.now() ? t : null; } catch { return null; } })();
   function showKeys(t) {
-    const ep = location.origin;
+    const ep = ENDPOINT;
     $('#keys-intro').textContent = `A private bucket called ${t.bucket}, up to ${fmtBytes(t.quota)}, until ${new Date(t.expires).toLocaleDateString([], { month: 'long', day: 'numeric' })}. Use it from this page, or from any S3 tool with these keys.`;
     $('#k-ep').textContent = ep; $('#k-ak').textContent = t.accessKey; $('#k-sk').textContent = t.secretKey; $('#k-b').textContent = t.bucket;
     $('#k-snippet').textContent = `export AWS_ACCESS_KEY_ID=${t.accessKey}\nexport AWS_SECRET_ACCESS_KEY=${t.secretKey}\nexport AWS_ENDPOINT_URL=${ep}\nexport AWS_DEFAULT_REGION=us-east-1\nexport AWS_REQUEST_CHECKSUM_CALCULATION=when_required\n\naws s3 cp ./photo.jpg s3://${t.bucket}/\naws s3 ls s3://${t.bucket}/`;
@@ -922,14 +1067,14 @@
   async function startTrial() {
     const btn = $('#trial-btn'); if (btn) { btn.disabled = true; btn.textContent = 'Making your bucket…'; }
     try {
-      const r = await fetch('/_spool/trial', { method: 'POST' });
+      const r = await fetch(ENDPOINT + '/_spool/trial', { method: 'POST' });
       const t = await r.json();
       if (!r.ok) throw new Error(t.error || `Could not make a test key (${r.status})`);
       local.set('spool-trial', JSON.stringify(t));
       await signIn(t.accessKey, t.secretKey);
       await boot();
       showKeys(t);
-      history.replaceState(null, '', '/console');
+      history.replaceState(null, '', HERE);
     } catch (e) {
       $('#signin').hidden = false;
       $('#signin-error').textContent = e.message;
@@ -942,14 +1087,15 @@
   });
   $('#signout-btn').addEventListener('click', () => store.set('spool-signed-out', '1'));
 
+  $('#home-link').href = ENDPOINT + '/';
   const params = new URLSearchParams(location.search);
   const saved = store.get('spool-creds');
   if (savedTrial) { $('#trial-btn').textContent = 'Continue with your test key'; $('#trial-alt p').textContent = `You have a test key in this browser for ${savedTrial.bucket}.`; }
   if (params.has('trial') && !savedTrial) startTrial();
   else if (params.has('trial') || (!store.get('spool-creds') && savedTrial && !params.has('demo') && !store.get('spool-signed-out'))) {
-    signIn(savedTrial.accessKey, savedTrial.secretKey).then(boot).then(() => { history.replaceState(null, '', '/console'); }, () => { local.del('spool-trial'); $('#signin').hidden = false; });
+    signIn(savedTrial.accessKey, savedTrial.secretKey).then(boot).then(() => { history.replaceState(null, '', HERE); }, () => { local.del('spool-trial'); $('#signin').hidden = false; });
   } else if (params.has('demo')) {
-    fetch('/_spool/public').then((r) => r.json()).then(async (p) => {
+    fetch(ENDPOINT + '/_spool/public').then((r) => r.json()).then(async (p) => {
       if (!p.demo) { $('#signin').hidden = false; return; }
       try { await signIn(p.demo.accessKey, p.demo.secretKey); await boot(); maybeFirstTour(); }
       catch { $('#signin').hidden = false; }

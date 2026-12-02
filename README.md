@@ -74,6 +74,15 @@ Keep `.spool/config.json` safe: it holds your S3 keys and the master key that en
 With it and your developer key, `node src/cli.js restore --backend taperelay` brings everything back on a new
 machine.
 
+## Publish to DeWEB
+
+In the console, **Publish to DeWEB** turns the files in a bucket (or Spool's own console) into a website on X Layer
+DeWEB at your circuit, e.g. `tape://1421.2.265.tape/`, opened through gateways like `https://1421-2-265.tapekit.org/`.
+The gateway reads the chain with TapeKit and works out exactly which files are new or changed; your wallet signs the
+transactions, so Spool never holds a private key. It turns the DeWEB name on if needed (no fee on X Layer today), never
+touches TapeRelay's `.well-known/` discovery file, resumes where it stopped, and re-reads the chain afterwards to
+confirm every byte. Gas only: publishing the 79 KB console is about 0.0004 OKB.
+
 ## For AI agents
 
 **MCP.** `spool mcp` is an MCP server, so Claude or any MCP client can keep files on TapeRelay:
