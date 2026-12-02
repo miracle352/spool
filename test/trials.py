@@ -1,6 +1,7 @@
 """Test keys stay inside their own bucket and quota.
 Usage: SPOOL_TRIAL_MIB=2 node src/cli.js dev --port 9310 &   then   python3 test/trials.py http://localhost:9310 <owner ak> <owner sk>"""
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -30,6 +31,14 @@ def denied(fn):
         return False
     except ClientError as e:
         return e.response["ResponseMetadata"]["HTTPStatusCode"] in (403, 411)
+
+
+def _ok(fn):
+    try:
+        fn()
+        return True
+    except ClientError:
+        return False
 
 
 def api(method, path, ak, sk):
@@ -84,6 +93,16 @@ check("can't make share links", api("POST", f"/_spool/share?bucket={t['bucket']}
 check("can't run sweeps", api("POST", "/_spool/sweep", t["accessKey"], t["secretKey"])[0] == 403)
 code, st = api("GET", "/_spool/status", oak, osk)
 check("owner still sees everything", code == 200 and {"owner-private", t["bucket"]} <= {b["name"] for b in st["buckets"]})
+
+demo = os.environ.get("SPOOL_DEMO_KEY")
+if demo:
+    dak, dsk = demo.split(":", 1)
+    d3 = boto3.client("s3", endpoint_url=ep, aws_access_key_id=dak, aws_secret_access_key=dsk, region_name="us-east-1", config=cfg)
+    check("public demo key doesn't list test buckets", not any(b["Name"].startswith("trial-") for b in d3.list_buckets()["Buckets"]))
+    check("public demo key can't read a test bucket", denied(lambda: d3.get_object(Bucket=t["bucket"], Key="hello.txt")) or not _ok(lambda: d3.get_object(Bucket=t["bucket"], Key="hello.txt")))
+    code, st = api("GET", "/_spool/status", dak, dsk)
+    check("public demo status hides test buckets", code == 200 and not any(b["name"].startswith("trial-") for b in st["buckets"]))
+    check("public demo can't open test-bucket details", api("GET", f"/_spool/object?bucket={t['bucket']}&key=hello.txt", dak, dsk)[0] in (403, 404))
 
 made = 1
 while True:

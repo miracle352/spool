@@ -178,6 +178,9 @@ export class Spool {
         (ak) => this.lookupSecret(ak));
       const query = new URLSearchParams(rawQuery);
       const trial = this.trials?.get(auth.accessKey) || null;
+      if (bucket && this.readOnlyKeys?.has(auth.accessKey) && this.isTrialBucket(bucket)) {
+        throw new S3Error('NoSuchBucket', 'The specified bucket does not exist', 404);
+      }
       if (trial) {
         this.trials.check(trial, { method: req.method, bucket, key, query, headers: req.headers, makeError: (c, m, st) => new S3Error(c, m, st) });
         auth.trial = trial;
@@ -275,7 +278,8 @@ export class Spool {
   // ---------- buckets ----------
   listBuckets(res, ctx = {}) {
     const only = ctx.auth?.trial?.bucket;
-    const buckets = [...this.catalog.buckets.entries()].filter(([name]) => !only || name === only).sort(([a], [b]) => (a < b ? -1 : 1))
+    const hideTrials = this.readOnlyKeys?.has(ctx.auth?.accessKey);
+    const buckets = [...this.catalog.buckets.entries()].filter(([name]) => (!only || name === only) && !(hideTrials && this.isTrialBucket(name))).sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([name, b]) => el('Bucket', [el('Name', name), el('CreationDate', isoDate(b.created))]));
     this.sendXml(res, 200, doc('ListAllMyBucketsResult', [this.ownerXml(), el('Buckets', buckets)]));
   }
@@ -698,6 +702,13 @@ export class Spool {
     return true;
   }
 
+  /** Buckets that belong to self-serve test keys: private to their key and the owner, hidden from the public demo key. */
+  isTrialBucket(name) {
+    if (!name) return false;
+    for (const t of this.catalog.trials.values()) if (t.bucket === name) return true;
+    return /^trial-[0-9a-f]{8}$/.test(name);
+  }
+
   lookupSecret(ak) { return this.credentials.get(ak) ?? this.trials?.secret(ak) ?? null; }
 
   clientIp(req) {
@@ -794,7 +805,9 @@ export class Spool {
       const allowed = rawPath === '/_spool/status' || (rawPath === '/_spool/object' && q.get('bucket') === trial.bucket);
       if (!allowed) throw new S3Error('AccessDenied', 'Test keys can browse their own bucket. Share links, repairs and sweeps need a full account.', 403);
     }
+    const ro = !!this.readOnlyKeys?.has(who.accessKey);
     if (rawPath === '/_spool/object') {
+      if (ro && this.isTrialBucket(q.get('bucket'))) throw new S3Error('NoSuchBucket', 'The specified bucket does not exist', 404);
       const b = this.needBucket(q.get('bucket'));
       const e = b.objects.get(q.get('key'));
       if (!e) throw notFoundKey(q.get('key'));
@@ -887,10 +900,10 @@ export class Spool {
       }
       return send(200, {
         name: 'spool', version: '0.1.0', readOnly: !!this.readOnlyKeys?.has(who.accessKey), uptime: Date.now() - this.started, backend: this.backend.describe(),
-        catalog: this.catalog.stats(), usage, events: this.events.slice(-50),
+        catalog: this.catalog.stats(), usage, events: (ro ? this.events.filter((e) => !this.isTrialBucket(e.bucket)) : this.events).slice(-50),
         checkpoint: this.checkpoints ? { latest: this.checkpoints.latest(), restoredFrom: this.checkpoints.restoredFrom, error: this.checkpoints.lastError } : null,
         keeper: this.keeper ? this.keeper.last : null,
-        buckets: [...this.catalog.buckets.entries()].map(([n, b]) => ({ name: n, policy: b.policy, objects: b.objects.size })),
+        buckets: [...this.catalog.buckets.entries()].filter(([n]) => !(ro && this.isTrialBucket(n))).map(([n, b]) => ({ name: n, policy: b.policy, objects: b.objects.size })),
       });
     }
     return send(404, { error: 'not found' });
