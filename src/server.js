@@ -402,6 +402,7 @@ export class Spool {
     // Proxies in front of hosted gateways (e.g. Cloudflare) gzip text responses, which drops Content-Length and
     // weakens the ETag: S3 clients then fail. no-transform tells them to pass object bytes through untouched.
     h['cache-control'] = h['cache-control'] ? `${h['cache-control']}, no-transform` : 'no-transform';
+    if (!h['content-encoding']) h['content-encoding'] = 'identity'; // proxies skip compressing responses that declare an encoding
     return h;
   }
 
