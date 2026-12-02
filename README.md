@@ -36,6 +36,7 @@ Spool gives TapeRelay that front door, and fixes the sharp edges an S3 user woul
 | Files must be at least 1 byte | Upload an empty file and fail | Empty objects are kept in the catalog without a TapeRelay file |
 | The app must remember every manifest hash | Keep a database | The catalog is encrypted, stored on TapeRelay, and pointed to by a signed `spool-catalog` pointer on your circuit. `spool restore` rebuilds a gateway from `config.json` alone |
 | TapeRelay has no testnet | Spend real OKB to try anything | `spool dev` runs local TapeRelay-compatible nodes, so the official client libraries work end to end for free |
+| An S3 link is only a download, and TapeRelay's player needs its own encrypted-file format | Build a viewer, or send a raw download link | One click in the console stores a copy in TapeRelay's encrypted-file format and gives a link that opens in TapeRelay's official player (`www.taperelay.com/f/…`). The file key sits after the `#`, so no server ever sees it. The copy is reference-counted and checked by the keeper like any other piece ([round-trip test](test/share-roundtrip.mjs)) |
 
 ## Quick start
 
@@ -122,6 +123,8 @@ devnodes. The AWS CLI's `mb`, `sync` (both directions, re-sync is a no-op), `cp`
 ```bash
 node src/cli.js dev --port 9000 &
 python3 test/compat_boto3.py http://localhost:9000 <access key> <secret key>
+node test/share-roundtrip.mjs      # share links open with the official TapeRelay client
+node test/footgun-dedup-delete.mjs # the TapeRelay delete bug Spool prevents
 ```
 
 ## Limits

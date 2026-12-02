@@ -742,7 +742,29 @@ export class Spool {
         key: q.get('key'), bucket: q.get('bucket'), ref: e.ref, size: e.size, etag: e.etag, contentType: e.contentType, mtime: e.mtime,
         sealed: !!e.sealed, storedObjects: e.objects.length, chunks: Math.max(1, Math.ceil((e.sealed ? e.size + 16 * Math.ceil(Math.max(e.size, 1) / ((1 << 20) - 16)) : e.size) / (1 << 20))),
         shared: e.objects.filter((h) => (this.catalog.refs.get(h) || 0) > 1).length, health,
+        share: e.share?.url ? { url: e.share.url, at: e.share.at, objects: e.share.objects?.length || 0 } : null,
       });
+    }
+    if (rawPath === '/_spool/share' && req.method === 'POST') {
+      const bucket = q.get('bucket'), key = q.get('key');
+      const b = this.needBucket(bucket);
+      const e = b.objects.get(key);
+      if (!e) throw notFoundKey(key);
+      if (e.share?.url) return send(200, { url: e.share.url, at: e.share.at, existing: true });
+      if (typeof this.backend.putShare !== 'function') return send(400, { error: 'Share links open in TapeRelay\'s player, so they need the TapeRelay backend.' });
+      await this.beginWrite();
+      try {
+        const r = await this.backend.putShare(this.readEntry(e, 0, e.size), { name: key.split('/').pop(), contentType: e.contentType || 'application/octet-stream' });
+        const share = { url: r.url, envelope: r.envelope, at: Date.now() };
+        const freed = this.catalog.attachShare(bucket, key, share, r.objects);
+        if (freed?.length) this.scheduleRelease(freed);
+        this.note('share', { bucket, key });
+        return send(200, { url: r.url, at: share.at });
+      } catch (err) {
+        return send(err.code === 'too-large' || err.code === 'empty' ? 400 : 502, { error: err.message });
+      } finally {
+        this.endWrite();
+      }
     }
     if (rawPath === '/_spool/sweep' && req.method === 'POST') {
       if (!this.keeper) return send(404, { error: 'keeper is off' });

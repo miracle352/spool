@@ -106,6 +106,21 @@ export class Catalog {
     return { entry: old, freed };
   }
 
+  /**
+   * Attach a TapeRelay share copy to an entry. Its objects join the entry's own, so the keeper checks and repairs them
+   * and they are released when the file is deleted or overwritten.
+   */
+  attachShare(bucket, key, share, objects) {
+    const e = this.buckets.get(bucket)?.objects.get(key);
+    if (!e) return false;
+    this.addRefs(objects);
+    const freed = e.share?.objects ? this.dropRefs(e.share.objects) : [];
+    e.objects = [...e.objects.filter((h) => !e.share?.objects?.includes(h)), ...objects];
+    e.share = { ...share, objects };
+    this.save();
+    return freed;
+  }
+
   /** S3 ListObjects semantics over sorted keys. */
   list(bucket, { prefix = '', delimiter = '', startAfter = '', maxKeys = 1000 }) {
     const b = this.buckets.get(bucket);

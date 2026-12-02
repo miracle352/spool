@@ -9,10 +9,13 @@ import { randomBytes } from 'node:crypto';
 import {
   planPublicFile, uploadToServers, readObject, readFile, parseManifest, developerKeyAuth, describeDeveloperKey,
   serversOfKey, createDeveloperKey, keyWallet, makePointer, signPointer, publishPointer,
+  planEncryptedFile, generateKeyPair, shareLink,
 } from '@taperelay/client';
 import { createStoreClient, checkReplicas, repairReplicas } from '@tapestore/client';
 
 const RELEASE_BATCH = 1000;
+export const PLAYER_BASE = 'https://www.taperelay.com'; // TapeRelay's official player opens /f/<circuit>/<envelope>#k=<file key>
+export const SHARE_MAX = 1 << 30;
 const READ_WINDOW = 8 << 20;
 const MAX_MANIFEST = 16384;
 
@@ -86,6 +89,37 @@ export class TapeRelayBackend {
     } catch (e) {
       await rm(tmp, { force: true });
       throw e;
+    }
+  }
+
+  /**
+   * Store a copy of a file in TapeRelay's own encrypted-file format and return a share link that opens in TapeRelay's
+   * player. The file key only ever lives in the link's #fragment, so browsers never send it to any server.
+   * source: AsyncIterable of plaintext bytes.
+   */
+  async putShare(source, { name = '', contentType = 'application/octet-stream' } = {}) {
+    const tmp = join(this.tmpDir, randomBytes(12).toString('hex'));
+    await pipeline(Readable.from(source), createWriteStream(tmp));
+    const { size } = await stat(tmp);
+    if (size === 0) { await rm(tmp, { force: true }); throw Object.assign(new Error('TapeRelay cannot share an empty file.'), { code: 'empty' }); }
+    if (size > SHARE_MAX) { await rm(tmp, { force: true }); throw Object.assign(new Error('Share links are limited to 1 GiB per file.'), { code: 'too-large' }); }
+    let plan;
+    try {
+      const blob = await openAsBlob(tmp, { type: contentType });
+      // TapeRelay wraps the file key for its maker; a throwaway key pair fills that slot. Recipients use the link's key.
+      plan = await planEncryptedFile(blob, { name: name.slice(0, 200), contentType, from: this.account, selfKey: generateKeyPair().publicKey });
+      const r = await uploadToServers(this.client, this.servers, this.auth, blob, { plan });
+      if (!r.stored) throw Object.assign(new Error(`TapeRelay did not store the shared copy: ${r.message}`), { code: 'not-stored' });
+      const url = shareLink({ base: PLAYER_BASE, circuit: this.account, envelope: plan.envelope.sha256, fileKey: plan.fileKey, servers: this.servers.slice(0, 3) });
+      const objects = [...new Set([plan.envelope.sha256, ...plan.indexObjects.map((o) => o.sha256), ...plan.chunkHashes])];
+      this.pendingReplicas++;
+      r.settled.catch(() => {}).finally(() => { this.pendingReplicas--; rm(tmp, { force: true }); });
+      return { url, envelope: plan.envelope.sha256, objects };
+    } catch (e) {
+      await rm(tmp, { force: true });
+      throw e;
+    } finally {
+      plan?.dispose();
     }
   }
 
