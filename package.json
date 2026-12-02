@@ -16,8 +16,12 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
     "@taperelay/client": "0.1.0-test.132",
-    "@tapestore/client": "0.1.0-test.132"
+    "@tapestore/client": "0.1.0-test.132",
+    "zod": "4.6.7"
   },
   "keywords": [
     "s3",

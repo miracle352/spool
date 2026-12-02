@@ -64,6 +64,29 @@ Keep `.spool/config.json` safe: it holds your S3 keys and the master key that en
 With it and your developer key, `node src/cli.js restore --backend taperelay` brings everything back on a new
 machine.
 
+## For AI agents
+
+**MCP.** `spool mcp` is an MCP server, so Claude or any MCP client can keep files on TapeRelay:
+
+```json
+{ "mcpServers": { "spool": {
+  "command": "npx",
+  "args": ["-y", "github:miracle352/spool", "mcp"],
+  "env": { "SPOOL_ENDPOINT": "https://spoolhq.xyz", "SPOOL_ACCESS_KEY": "…", "SPOOL_SECRET_KEY": "…" }
+} } }
+```
+
+Tools: `list_buckets`, `list_files`, `read_file`, `save_file`, `delete_file`, `share_link`, `storage_status`.
+Smoke test: `node test/mcp-smoke.mjs` against a running gateway.
+
+**x402.** Set `SPOOL_X402_PAYTO=0x…` and agents with no keys can upload into the `agents` bucket by paying in USD₮0 on
+X Layer. An unpaid `PUT` gets `402 Payment Required` with a price (default 0.01 USDT0 per MiB, minimum 0.001). The
+agent signs an EIP-3009 `transferWithAuthorization` and retries with `X-PAYMENT`. Spool checks the EIP-712 signature
+against USD₮0's on-chain domain, the amount, payee, time window, that the nonce is unused on chain and that the payer
+holds the funds, then stores the file. With `OKX_API_KEY`/`OKX_API_SECRET`/`OKX_API_PASSPHRASE` set, payments are
+settled through OKX's x402 facilitator; without them, verified payments are recorded in `x402-receipts.jsonl`.
+Try it: `node examples/x402-agent.mjs http://localhost:9000 ./file.png`.
+
 ## How it works
 
 ```

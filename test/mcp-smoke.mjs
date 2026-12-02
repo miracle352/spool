@@ -1,0 +1,14 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+const t = new StdioClientTransport({ command: 'node', args: ['src/cli.js', 'mcp'], env: { ...process.env } });
+const c = new Client({ name: 'test', version: '1' });
+await c.connect(t);
+console.log('tools:', (await c.listTools()).tools.map((x) => x.name).join(', '));
+const call = async (name, args = {}) => { const r = await c.callTool({ name, arguments: args }); return (r.isError ? 'ERROR ' : '') + r.content[0].text.slice(0, 260); };
+console.log(await call('list_buckets'));
+console.log(await call('save_file', { bucket: 'vault', key: 'agent/memory.md', content: '# Agent memory\n- user prefers concise answers\n' }));
+console.log(await call('list_files', { bucket: 'vault', prefix: 'agent/' }));
+console.log(await call('read_file', { bucket: 'vault', key: 'agent/memory.md' }));
+console.log(await call('read_file', { bucket: 'vault', key: 'teaser.mp4' }));
+console.log(await call('storage_status'));
+await c.close();

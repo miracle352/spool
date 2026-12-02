@@ -166,6 +166,10 @@ export class Spool {
       if (rawPath.startsWith('/_spool/')) return await this.api(req, res, rawPath, rawQuery);
       let vhost;
       ({ bucket, key, vhost } = this.route(req, rawPath));
+      if (this.x402 && req.method === 'PUT' && key && bucket === this.x402.bucket && !req.headers.authorization
+        && !/(^|&)(X-Amz-Algorithm|AWSAccessKeyId)=/.test(rawQuery)) {
+        return await this.x402Put(req, res, { bucket, key, rawPath });
+      }
       const bucketPrefix = vhost ? '/' + bucket : '';
       const auth = verifyRequest({ method: req.method, rawPath, rawQuery, headers: req.headers, bucketPrefix },
         (ak) => this.credentials.get(ak) ?? null);
@@ -515,6 +519,34 @@ export class Spool {
     this.sendXml(res, 200, doc('CopyObjectResult', [el('LastModified', isoDate(entry.mtime)), el('ETag', `"${entry.etag}"`)]));
   }
 
+  // ---------- x402: pay-per-upload for agents without keys ----------
+  async x402Put(req, res, { bucket, key, rawPath }) {
+    const len = Number(req.headers['content-length']);
+    const proto = req.headers['x-forwarded-proto'] || 'http';
+    const resource = `${proto}://${req.headers.host}${rawPath}`;
+    const send = (status, obj, headers = {}) => {
+      const b = Buffer.from(JSON.stringify(obj));
+      res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': b.length, ...headers });
+      res.end(b);
+      req.resume();
+    };
+    if (!Number.isSafeInteger(len) || len < 0) return send(411, { error: 'Content-Length is required to price the upload' });
+    if (len > 100 * 1024 * 1024) return send(413, { error: 'x402 uploads are limited to 100 MiB' });
+    const requirement = this.x402.requirement(resource, len);
+    const header = req.headers['x-payment'];
+    if (!header) { this.note('x402-quote', { size: len }); return send(402, this.x402.challenge(resource, len)); }
+    let payment;
+    try { payment = await this.x402.verify(header, requirement); }
+    catch (e) { this.note('x402-rejected', { size: len }); return send(402, this.x402.challenge(resource, len, e.message)); }
+    if (!this.catalog.bucket(bucket)) this.catalog.createBucket(bucket, 'private');
+    res.setHeader('X-PAYMENT-RESPONSE', Buffer.from(JSON.stringify({ success: true, network: 'eip155:196', payer: payment.payer, transaction: null, settlement: 'pending' })).toString('base64'));
+    res.setHeader('Access-Control-Expose-Headers', 'ETag, X-PAYMENT-RESPONSE');
+    await this.putObject(req, res, { bucket, key, auth: { payloadHash: 'UNSIGNED-PAYLOAD' } });
+    this.note('x402-paid', { bucket, key, size: len, payer: payment.payer, amount: payment.value });
+    const settlement = await this.x402.settle(payment, requirement);
+    await this.x402.record({ bucket, key, bytes: len, payer: payment.payer, amount: payment.value, nonce: payment.nonce, settlement });
+  }
+
   // ---------- multipart ----------
   uploadDir(id) { return join(this.dataDir, 'uploads', id); }
 
@@ -660,6 +692,7 @@ export class Spool {
       checkpoint: cp ? { at: cp.at, ref: cp.ref } : this.checkpoints?.restoredFrom ? { at: this.checkpoints.restoredFrom.at, ref: this.checkpoints.restoredFrom.ref, restored: true } : null,
       events: this.events.slice(-12).map((e) => ({ t: e.t, type: e.type, size: e.size ?? e.bytes ?? null, sealed: e.sealed ?? null, objects: e.objects ?? null })),
       demo: this.demoKey || null,
+      x402: this.x402 ? { bucket: this.x402.bucket, payTo: this.x402.payTo, usdtPerMiB: this.x402.perMiB, asset: 'USDT0', network: 'eip155:196' } : null,
       uptime: Date.now() - this.started,
     };
     const b = Buffer.from(JSON.stringify(body));

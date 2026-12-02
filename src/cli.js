@@ -27,6 +27,11 @@ const { values, positionals } = parseArgs({
 });
 
 const cmd = positionals[0] || 'serve';
+if (cmd === 'mcp') {
+  // MCP over stdio: nothing else may write to stdout.
+  const { runMcp } = await import('./mcp.js');
+  await runMcp();
+} else {
 if (cmd === 'dev') values.backend = 'devnode';
 const dataDir = resolve(values.data);
 const cfg = await loadConfig(dataDir);
@@ -106,6 +111,9 @@ const spool = new Spool({
   baseDomain: values.domain || undefined,
   log: values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a),
 });
+const { X402 } = await import('./x402.js');
+spool.x402 = X402.fromEnv(dataDir);
+if (spool.x402) console.log(`x402 payments on: bucket "${spool.x402.bucket}", ${spool.x402.perMiB} USDT0 per MiB to ${spool.x402.payTo}${spool.x402.okx ? ', settled through OKX' : ''}`);
 spool.checkpoints = await new Checkpointer({
   catalog, backend, masterKey, dataDir, intervalMs: Number(values['checkpoint-seconds']) * 1000,
   log: values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a),
@@ -131,4 +139,5 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
     await spool.checkpoints.maybeRun().catch(() => {});
     process.exit(0);
   });
+}
 }
