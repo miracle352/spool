@@ -165,6 +165,19 @@
   .share p { margin: 0; font-size: 13px; color: var(--muted); }
   .share strong { color: var(--ink); margin-right: 4px; }
   .read-only .owner-only { display: none !important; }
+  .trial #new-bucket, .trial #sweep-btn, .trial .owner-only { display: none !important; }
+  .trial-card { border-color: rgba(242, 165, 65, 0.35); background: linear-gradient(180deg, rgba(242, 165, 65, 0.08), transparent); }
+  .trial-card p { margin: 0; font-size: 13px; color: var(--muted); }
+  .trial-card .big { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
+  .quota { height: 6px; background: #2b241d; border-radius: 3px; overflow: hidden; margin: 8px 0; }
+  .quota i { display: block; height: 100%; background: linear-gradient(90deg, var(--verified), var(--signal)); width: 0; transition: width 0.4s; }
+  .keys { display: grid; gap: 10px; margin: 16px 0; }
+  .keyrow { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13.5px; }
+  .keyrow span { color: var(--muted); }
+  .keyrow code { font: 13px var(--mono); background: var(--deep); border: 1px solid var(--line); padding: 7px 10px; border-radius: var(--radius-s); overflow-wrap: anywhere; }
+  .warn { font-size: 13px; color: var(--signal); margin: 0; }
+  .signin .trial-btn { width: 100%; justify-content: center; margin-top: 10px; }
+  @media (max-width: 560px) { .keyrow { grid-template-columns: minmax(0, 1fr) auto; } .keyrow span { grid-column: 1 / -1; } }
   .preview { background: var(--deep); display: grid; place-items: center; min-height: 0; margin: 14px 18px 0; border-radius: var(--radius-s); overflow: hidden; border: 1px solid var(--line); }
   .preview:empty { display: none; }
   .preview img, .preview video { max-width: 100%; max-height: 260px; display: block; }
@@ -262,6 +275,10 @@
     <label class="field">Secret access key<input name="sk" type="password" autocomplete="current-password" required></label>
     <p class="muted" id="signin-error" role="alert" style="margin-top:12px;color:var(--danger)"></p>
     <div class="row"><button class="btn primary" type="submit">Sign in</button></div>
+    <div class="alt" id="trial-alt" hidden>
+      <p class="muted" style="margin:0 0 4px">No keys yet? Get your own private bucket in one click. No wallet needed.</p>
+      <button class="btn primary trial-btn" type="button" id="trial-btn">Get a free test key</button>
+    </div>
     <p class="alt muted" id="demo-alt" hidden>Just looking? <a href="/console?demo=1">Open the read-only demo</a>.</p>
   </form>
 </div>
@@ -282,6 +299,12 @@
         <h2>Buckets <button class="add" id="new-bucket">+ New</button></h2>
         <ul class="buckets" id="buckets"></ul>
       </div>
+      <div class="card trial-card" id="trial-card" hidden>
+        <h2>Your test key <button class="add" id="show-keys">Show keys</button></h2>
+        <div class="big" id="trial-left"></div>
+        <div class="quota"><i id="trial-bar"></i></div>
+        <p id="trial-note"></p>
+      </div>
       <div class="card health">
         <h2>Safety</h2>
         <div class="big" id="health-big">–</div>
@@ -290,7 +313,7 @@
         <button class="btn small" id="sweep-btn">Check all copies now</button>
       </div>
       <div class="card stats">
-        <h2>This gateway</h2>
+        <h2 id="stats-title">This gateway</h2>
         <dl id="stats"></dl>
       </div>
       <div class="card">
@@ -320,6 +343,20 @@
     <label class="field">Access<select name="access"><option value="private">Private (encrypted)</option><option value="public">Public</option></select></label>
     <div class="row"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Create bucket</button></div>
   </form>
+</dialog>
+
+<dialog id="keys-dialog">
+  <h2>Your test key is ready</h2>
+  <p class="muted" id="keys-intro"></p>
+  <div class="keys">
+    <div class="keyrow"><span>Endpoint</span><code id="k-ep"></code><button class="btn small" data-copy="k-ep">Copy</button></div>
+    <div class="keyrow"><span>Access key ID</span><code id="k-ak"></code><button class="btn small" data-copy="k-ak">Copy</button></div>
+    <div class="keyrow"><span>Secret access key</span><code id="k-sk"></code><button class="btn small" data-copy="k-sk">Copy</button></div>
+    <div class="keyrow"><span>Your bucket</span><code id="k-b"></code><button class="btn small" data-copy="k-b">Copy</button></div>
+  </div>
+  <p class="warn">Save the secret now. It stays in this browser, but nobody can show it to you again if it's lost.</p>
+  <pre class="snippet" id="k-snippet" style="margin-top:14px"></pre>
+  <div class="row"><button class="btn" id="k-copy-snippet">Copy commands</button><button class="btn primary" id="k-done">Start uploading</button></div>
 </dialog>
 
 <dialog id="connect-dialog">
@@ -488,6 +525,16 @@
   function renderStatus() {
     const s = state.status; if (!s) return;
     document.body.classList.toggle('read-only', !!s.readOnly);
+    document.body.classList.toggle('trial', !!s.trial);
+    $('#trial-card').hidden = !s.trial;
+    $('#stats-title').textContent = s.trial ? 'Your bucket' : 'This gateway';
+    if (s.trial) {
+      const t = s.trial, pct = Math.min(100, (t.used / t.quota) * 100);
+      const days = Math.max(0, Math.ceil((t.expires - Date.now()) / 86400000));
+      $('#trial-left').textContent = `${fmtBytes(t.used)} of ${fmtBytes(t.quota)}`;
+      $('#trial-bar').style.width = pct + '%';
+      $('#trial-note').textContent = `Private and encrypted, on the same TapeRelay servers as everything else. Expires in ${days} day${days === 1 ? '' : 's'} (${new Date(t.expires).toLocaleDateString([], { month: 'short', day: 'numeric' })}), then it's deleted.`;
+    }
     const be = s.backend;
     const bl = $('#backend'); bl.replaceChildren();
     if (be.kind === 'taperelay') {
@@ -543,6 +590,7 @@
       case 'copy': return `Copied ${ev.from} to ${where}${ev.zeroCopy ? ' without re-uploading' : ''}`;
       case 'create-bucket': return `Created ${ev.policy} bucket ${ev.bucket}`;
       case 'delete-bucket': return `Deleted bucket ${ev.bucket}`;
+      case 'trial': return `Made a test key with its own bucket, ${ev.bucket}`;
       case 'share': return `Made a TapeRelay share link for ${where}`;
       case 'repair': return ev.objects ? `Repaired ${ev.objects} missing pieces across ${ev.bucket}` : `Repaired copies of ${where}`;
       default: return ev.type;
@@ -849,11 +897,58 @@
     let seen = true; try { seen = !!localStorage.getItem('spool-tour-console'); localStorage.setItem('spool-tour-console', '1'); } catch {}
     if (!seen) setTimeout(() => { if (tourI < 0) tourStart(); }, 1200);
   }
-  fetch('/_spool/public').then((r) => r.json()).then((p) => { if (p.demo) $('#demo-alt').hidden = false; }).catch(() => {});
+  fetch('/_spool/public').then((r) => r.json()).then((p) => { if (p.demo) $('#demo-alt').hidden = false; if (p.trials) $('#trial-alt').hidden = false; }).catch(() => {});
+
+  // ---------- self-serve test keys ----------
+  const local = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+    del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+  };
+  const savedTrial = (() => { try { const t = JSON.parse(local.get('spool-trial') || 'null'); return t && t.expires > Date.now() ? t : null; } catch { return null; } })();
+  function showKeys(t) {
+    const ep = location.origin;
+    $('#keys-intro').textContent = `A private bucket called ${t.bucket}, up to ${fmtBytes(t.quota)}, until ${new Date(t.expires).toLocaleDateString([], { month: 'long', day: 'numeric' })}. Use it from this page, or from any S3 tool with these keys.`;
+    $('#k-ep').textContent = ep; $('#k-ak').textContent = t.accessKey; $('#k-sk').textContent = t.secretKey; $('#k-b').textContent = t.bucket;
+    $('#k-snippet').textContent = `export AWS_ACCESS_KEY_ID=${t.accessKey}\nexport AWS_SECRET_ACCESS_KEY=${t.secretKey}\nexport AWS_ENDPOINT_URL=${ep}\nexport AWS_DEFAULT_REGION=us-east-1\n\naws s3 cp ./photo.jpg s3://${t.bucket}/\naws s3 ls s3://${t.bucket}/`;
+    $('#keys-dialog').showModal();
+  }
+  document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('#' + b.dataset.copy).textContent); toast('Copied'); } catch { toast('Select the text and copy it', true); }
+  }));
+  $('#k-copy-snippet').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#k-snippet').textContent); toast('Copied'); } catch { toast('Select the text and copy it', true); } });
+  $('#k-done').addEventListener('click', () => $('#keys-dialog').close());
+  $('#show-keys').addEventListener('click', () => { const t = JSON.parse(local.get('spool-trial') || 'null'); if (t) showKeys(t); else toast('These keys were made in another browser.', true); });
+  async function startTrial() {
+    const btn = $('#trial-btn'); if (btn) { btn.disabled = true; btn.textContent = 'Making your bucket…'; }
+    try {
+      const r = await fetch('/_spool/trial', { method: 'POST' });
+      const t = await r.json();
+      if (!r.ok) throw new Error(t.error || `Could not make a test key (${r.status})`);
+      local.set('spool-trial', JSON.stringify(t));
+      await signIn(t.accessKey, t.secretKey);
+      await boot();
+      showKeys(t);
+      history.replaceState(null, '', '/console');
+    } catch (e) {
+      $('#signin').hidden = false;
+      $('#signin-error').textContent = e.message;
+      if (btn) { btn.disabled = false; btn.textContent = 'Get a free test key'; }
+    }
+  }
+  $('#trial-btn').addEventListener('click', () => {
+    if (savedTrial) { store.del('spool-signed-out'); signIn(savedTrial.accessKey, savedTrial.secretKey).then(boot, () => { local.del('spool-trial'); location.reload(); }); }
+    else startTrial();
+  });
+  $('#signout-btn').addEventListener('click', () => store.set('spool-signed-out', '1'));
 
   const params = new URLSearchParams(location.search);
   const saved = store.get('spool-creds');
-  if (params.has('demo')) {
+  if (savedTrial) { $('#trial-btn').textContent = 'Continue with your test key'; $('#trial-alt p').textContent = `You have a test key in this browser for ${savedTrial.bucket}.`; }
+  if (params.has('trial') && !savedTrial) startTrial();
+  else if (params.has('trial') || (!store.get('spool-creds') && savedTrial && !params.has('demo') && !store.get('spool-signed-out'))) {
+    signIn(savedTrial.accessKey, savedTrial.secretKey).then(boot).then(() => { history.replaceState(null, '', '/console'); }, () => { local.del('spool-trial'); $('#signin').hidden = false; });
+  } else if (params.has('demo')) {
     fetch('/_spool/public').then((r) => r.json()).then(async (p) => {
       if (!p.demo) { $('#signin').hidden = false; return; }
       try { await signIn(p.demo.accessKey, p.demo.secretKey); await boot(); maybeFirstTour(); }

@@ -10,6 +10,7 @@ export class Catalog {
     this.buckets = new Map(); // name -> { created, objects: Map(key -> entry) }
     this.refs = new Map();    // object hash -> count
     this.uploads = new Map(); // uploadId -> { bucket, key, created, meta, parts: Map }
+    this.trials = new Map();  // accessKey -> { secretKey, bucket, quota, created, expires } (self-serve test keys)
     this.saving = null;
     this.dirty = false;
     this.changedAt = 0;
@@ -21,6 +22,7 @@ export class Catalog {
       for (const [name, b] of Object.entries(data.buckets || {})) {
         this.buckets.set(name, { created: b.created, policy: b.policy || 'private', objects: new Map(Object.entries(b.objects || {})) });
       }
+      for (const [ak, t] of Object.entries(data.trials || {})) this.trials.set(ak, t);
       for (const [id, u] of Object.entries(data.uploads || {})) this.uploads.set(id, { ...u, parts: new Map(Object.entries(u.parts || {}).map(([n, p]) => [Number(n), p])) });
     } catch (e) {
       if (e.code !== 'ENOENT') throw e;
@@ -53,7 +55,7 @@ export class Catalog {
     for (const [name, b] of this.buckets) buckets[name] = { created: b.created, policy: b.policy, objects: Object.fromEntries(b.objects) };
     const uploads = {};
     for (const [id, u] of this.uploads) uploads[id] = { ...u, parts: Object.fromEntries(u.parts) };
-    return { v: 1, savedAt: Date.now(), buckets, uploads };
+    return { v: 1, savedAt: Date.now(), buckets, uploads, trials: Object.fromEntries(this.trials) };
   }
 
   /** Debounced atomic save. */
@@ -75,6 +77,14 @@ export class Catalog {
   }
 
   bucket(name) { return this.buckets.get(name); }
+
+  /** Bytes held by a bucket: its objects plus parts of unfinished multipart uploads. */
+  bucketBytes(name) {
+    let n = 0;
+    for (const e of this.buckets.get(name)?.objects.values() || []) n += e.size || 0;
+    for (const u of this.uploads.values()) if (u.bucket === name) for (const p of u.parts.values()) n += p.size || 0;
+    return n;
+  }
 
   createBucket(name, policy = 'private') {
     if (this.buckets.has(name)) return false;

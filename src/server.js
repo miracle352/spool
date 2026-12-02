@@ -165,6 +165,7 @@ export class Spool {
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#172031"><circle cx="12" cy="12" r="10.5" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/><circle cx="12" cy="5.5" r="1.6" stroke-width="1.4"/><circle cx="17.6" cy="15.2" r="1.6" stroke-width="1.4"/><circle cx="6.4" cy="15.2" r="1.6" stroke-width="1.4"/></svg>';
         res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }); return res.end(svg);
       }
+      if (rawPath === '/_spool/trial' && req.method === 'POST') return this.createTrial(req, res);
       if (rawPath.startsWith('/_spool/')) return await this.api(req, res, rawPath, rawQuery);
       let vhost;
       ({ bucket, key, vhost } = this.route(req, rawPath));
@@ -174,8 +175,13 @@ export class Spool {
       }
       const bucketPrefix = vhost ? '/' + bucket : '';
       const auth = verifyRequest({ method: req.method, rawPath, rawQuery, headers: req.headers, bucketPrefix },
-        (ak) => this.credentials.get(ak) ?? null);
+        (ak) => this.lookupSecret(ak));
       const query = new URLSearchParams(rawQuery);
+      const trial = this.trials?.get(auth.accessKey) || null;
+      if (trial) {
+        this.trials.check(trial, { method: req.method, bucket, key, query, headers: req.headers, makeError: (c, m, st) => new S3Error(c, m, st) });
+        auth.trial = trial;
+      }
       if (this.readOnlyKeys?.has(auth.accessKey) && req.method !== 'GET' && req.method !== 'HEAD') {
         throw new S3Error('AccessDenied', 'This is a read-only demo key: it can browse and download, but not upload or delete.', 403);
       }
@@ -239,7 +245,7 @@ export class Spool {
     const { bucket, key, query } = ctx;
     const m = req.method;
     if (!bucket) {
-      if (m === 'GET') return this.listBuckets(res);
+      if (m === 'GET') return this.listBuckets(res, ctx);
       throw new S3Error('MethodNotAllowed', 'The specified method is not allowed against this resource.', 405);
     }
     if (!key) {
@@ -267,8 +273,9 @@ export class Spool {
   }
 
   // ---------- buckets ----------
-  listBuckets(res) {
-    const buckets = [...this.catalog.buckets.entries()].sort(([a], [b]) => (a < b ? -1 : 1))
+  listBuckets(res, ctx = {}) {
+    const only = ctx.auth?.trial?.bucket;
+    const buckets = [...this.catalog.buckets.entries()].filter(([name]) => !only || name === only).sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([name, b]) => el('Bucket', [el('Name', name), el('CreationDate', isoDate(b.created))]));
     this.sendXml(res, 200, doc('ListAllMyBucketsResult', [this.ownerXml(), el('Buckets', buckets)]));
   }
@@ -691,6 +698,33 @@ export class Spool {
     return true;
   }
 
+  lookupSecret(ak) { return this.credentials.get(ak) ?? this.trials?.secret(ak) ?? null; }
+
+  clientIp(req) {
+    return String(req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
+  }
+
+  /** POST /_spool/trial: a self-serve test key with its own private bucket. No sign-in needed. */
+  createTrial(req, res) {
+    const send = (status, obj) => { const b = Buffer.from(JSON.stringify(obj)); res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': b.length, 'Cache-Control': 'no-store' }); res.end(b); };
+    req.resume();
+    if (!this.trials) return send(404, { error: 'Test keys are turned off on this gateway.' });
+    try {
+      const t = this.trials.create(this.clientIp(req));
+      this.note('trial', { bucket: t.bucket });
+      return send(200, { accessKey: t.accessKey, secretKey: t.secretKey, bucket: t.bucket, quota: t.quota, expires: t.expires, endpoint: this.publicUrl?.origin || null });
+    } catch (e) {
+      return send(e.status || 500, { error: e.message });
+    }
+  }
+
+  /** Empty and remove expired test buckets. */
+  expireTrials() {
+    if (!this.trials) return;
+    const freed = this.trials.expire();
+    if (freed.length) this.scheduleRelease(freed);
+  }
+
   async consolePage(res) { return this.staticPage(res, 'console.html'); }
 
   async staticPage(res, name) {
@@ -712,6 +746,7 @@ export class Spool {
       checkpoint: cp ? { at: cp.at, ref: cp.ref } : this.checkpoints?.restoredFrom ? { at: this.checkpoints.restoredFrom.at, ref: this.checkpoints.restoredFrom.ref, restored: true } : null,
       events: this.events.slice(-12).map((e) => ({ t: e.t, type: e.type, size: e.size ?? e.bytes ?? null, sealed: e.sealed ?? null, objects: e.objects ?? null })),
       demo: this.demoKey || null,
+      trials: this.trials ? { quotaMiB: Math.round(this.trials.quota / (1 << 20)), days: this.trials.days } : null,
       x402: this.x402 ? { bucket: this.x402.bucket, payTo: this.x402.payTo, usdtPerMiB: this.x402.perMiB, asset: 'USDT0', network: 'eip155:196' } : null,
       uptime: Date.now() - this.started,
     };
@@ -724,11 +759,17 @@ export class Spool {
     const send = (status, obj) => { const b = Buffer.from(JSON.stringify(obj)); res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': b.length }); res.end(b); };
     if (rawPath === '/_spool/health') return send(200, { ok: true });
     // Everything else needs a valid S3 signature, same keys as the S3 API.
-    const who = verifyRequest({ method: req.method, rawPath, rawQuery, headers: req.headers }, (ak) => this.credentials.get(ak) ?? null);
+    const who = verifyRequest({ method: req.method, rawPath, rawQuery, headers: req.headers }, (ak) => this.lookupSecret(ak));
+    const trial = this.trials?.get(who.accessKey) || null;
+    if (trial && trial.expires <= Date.now()) throw new S3Error('AccessDenied', 'This test key has expired. Get a new one at the website.', 403);
     if (this.readOnlyKeys?.has(who.accessKey) && req.method !== 'GET') {
       throw new S3Error('AccessDenied', 'This is a read-only demo key.', 403);
     }
     const q = new URLSearchParams(rawQuery);
+    if (trial) {
+      const allowed = rawPath === '/_spool/status' || (rawPath === '/_spool/object' && q.get('bucket') === trial.bucket);
+      if (!allowed) throw new S3Error('AccessDenied', 'Test keys can browse their own bucket. Share links, repairs and sweeps need a full account.', 403);
+    }
     if (rawPath === '/_spool/object') {
       const b = this.needBucket(q.get('bucket'));
       const e = b.objects.get(q.get('key'));
@@ -793,6 +834,18 @@ export class Spool {
         if (first) await Promise.race([p, new Promise((r) => setTimeout(r, 3000))]);
       }
       const usage = this.usageCache.value;
+      if (trial) {
+        const b = this.catalog.bucket(trial.bucket);
+        return send(200, {
+          name: 'spool', version: '0.1.0', readOnly: false, uptime: Date.now() - this.started, backend: this.backend.describe(),
+          catalog: { buckets: 1, objects: b?.objects.size || 0, bytes: this.catalog.bucketBytes(trial.bucket), storedObjects: [...(b?.objects.values() || [])].reduce((n, e) => n + e.objects.length, 0) },
+          usage: {}, events: this.events.filter((e) => e.bucket === trial.bucket).slice(-50),
+          checkpoint: this.checkpoints ? { latest: this.checkpoints.latest(), restoredFrom: this.checkpoints.restoredFrom, error: this.checkpoints.lastError } : null,
+          keeper: this.keeper ? this.keeper.last : null,
+          buckets: [{ name: trial.bucket, policy: 'private', objects: b?.objects.size || 0 }],
+          trial: { bucket: trial.bucket, quota: trial.quota, used: this.catalog.bucketBytes(trial.bucket), expires: trial.expires },
+        });
+      }
       return send(200, {
         name: 'spool', version: '0.1.0', readOnly: !!this.readOnlyKeys?.has(who.accessKey), uptime: Date.now() - this.started, backend: this.backend.describe(),
         catalog: this.catalog.stats(), usage, events: this.events.slice(-50),

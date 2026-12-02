@@ -111,6 +111,13 @@ const spool = new Spool({
   baseDomain: values.domain || undefined,
   log: values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a),
 });
+const { Trials } = await import('./trials.js');
+spool.trials = Trials.fromEnv(catalog);
+if (spool.trials) {
+  console.log(`Test keys on: ${Math.round(spool.trials.quota / (1 << 20))} MiB for ${spool.trials.days} days, up to ${spool.trials.max} at a time (SPOOL_TRIALS=off to disable)`);
+  setInterval(() => spool.expireTrials(), 10 * 60_000).unref();
+  spool.expireTrials();
+}
 const { X402 } = await import('./x402.js');
 spool.x402 = X402.fromEnv(dataDir);
 if (spool.x402) console.log(`x402 payments on: bucket "${spool.x402.bucket}", ${spool.x402.perMiB} USDT0 per MiB to ${spool.x402.payTo}${spool.x402.okx ? ', settled through OKX' : ''}`);

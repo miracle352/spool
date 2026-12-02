@@ -38,6 +38,13 @@ Spool gives TapeRelay that front door, and fixes the sharp edges an S3 user woul
 | TapeRelay has no testnet | Spend real OKB to try anything | `spool dev` runs local TapeRelay-compatible nodes, so the official client libraries work end to end for free |
 | An S3 link is only a download, and TapeRelay's player needs its own encrypted-file format | Build a viewer, or send a raw download link | One click in the console stores a copy in TapeRelay's encrypted-file format and gives a link that opens in TapeRelay's official player (`www.taperelay.com/f/…`). The file key sits after the `#`, so no server ever sees it. The copy is reference-counted and checked by the keeper like any other piece ([round-trip test](test/share-roundtrip.mjs)) |
 
+## Try it in one click
+
+Open [spoolhq.xyz](https://spoolhq.xyz) and click **Get a free test key**. You get your own S3 keys and a private
+bucket (100 MiB, 7 days) on circuit 1421.2.265: use it from the console or any S3 tool. Test keys can only see their
+own bucket, can't make links longer than 24 hours, and are emptied and removed when they expire
+([checks](test/trials.py)). Gateways you run yourself can turn this off with `SPOOL_TRIALS=off`.
+
 ## Quick start
 
 Requires Node.js 22 or newer.
@@ -124,6 +131,7 @@ devnodes. The AWS CLI's `mb`, `sync` (both directions, re-sync is a no-op), `cp`
 node src/cli.js dev --port 9000 &
 python3 test/compat_boto3.py http://localhost:9000 <access key> <secret key>
 node test/share-roundtrip.mjs      # share links open with the official TapeRelay client
+python3 test/trials.py http://localhost:9000 <access key> <secret key>  # test keys stay in their own bucket
 node test/footgun-dedup-delete.mjs # the TapeRelay delete bug Spool prevents
 ```
 

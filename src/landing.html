@@ -36,6 +36,7 @@
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html { scroll-behavior: smooth; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--sans); overflow-x: hidden; }
   body::before { /* paper grain */
@@ -283,6 +284,7 @@
         <div class="ctas blurin d5">
           <button class="btn solid" id="tour-btn" data-i18n="hero.tour">Take the tour</button>
           <a class="btn" href="/console?demo=1" id="demo-btn" data-i18n="hero.demo">Open the live demo</a>
+          <a class="btn" href="/console?trial=1" id="trial-cta" data-i18n="hero.trial" hidden>Get a free test key</a>
         </div>
       </div>
       <aside class="live blurin d4" id="live" aria-label="Live status from TapeRelay mainnet">
@@ -453,7 +455,7 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
       'nav.how': '原理', 'nav.tools': '工具', 'nav.agents': '智能体', 'nav.pricing': '价格', 'nav.console': '打开控制台',
       'hero.l1': '你的 S3，', 'hero.l2': '存在 X Layer。',
       'hero.lede': '把任何 S3 工具指向 Spool，文件就存进 <strong>TapeRelay</strong>：先加密，再复制到每一台服务器，并且一直核对。不用学任何新东西。',
-      'hero.tour': '跟着看一遍', 'hero.demo': '打开在线演示',
+      'hero.tour': '跟着看一遍', 'hero.demo': '打开在线演示', 'hero.trial': '免费领一把测试密钥',
       'live.title': '来自 TapeRelay 的实时状态',
       'stats.files': '经 Spool 存储的文件', 'stats.pieces': 'TapeRelay 上的数据块，每块都按 SHA-256 核对', 'stats.servers': '每块数据都有副本的独立服务器', 'stats.checked': '距上次核对全部副本',
       'how.title': '你的应用和 X Layer 之间，只隔一个网关。', 'how.sub': '应用照旧说 S3。Spool 把每个请求变成你自己电路上的 TapeRelay 文件，并让它们一直完好。',
@@ -601,7 +603,7 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
   // ---------- live data ----------
   const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`; };
   const fmtB = (n) => { if (n == null) return ''; if (n < 1024) return `${n} B`; const u = ['KiB', 'MiB', 'GiB']; let i = -1; do { n /= 1024; i++; } while (n >= 1024 && i < 2); return `${n.toFixed(1)} ${u[i]}`; };
-  const words = { put: 'stored', get: 'read', delete: 'deleted', release: 'released unused pieces', copy: 'copied', 'create-bucket': 'bucket created', repair: 'repaired pieces', 'delete-bucket': 'bucket deleted' };
+  const words = { put: 'stored', get: 'read', delete: 'deleted', release: 'released unused pieces', copy: 'copied', 'create-bucket': 'bucket created', trial: 'test key created', share: 'share link made', repair: 'repaired pieces', 'delete-bucket': 'bucket deleted' };
   const counted = {};
   function countTo(el, to) {
     const from = counted[el.dataset.count] ?? 0; counted[el.dataset.count] = to;
@@ -659,6 +661,7 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
     countTo(document.querySelector('[data-count="servers"]'), servers.length);
     $('#checked').textContent = s.keeper ? ago(s.keeper.at) : '–';
     if (s.demo) $('#demo-btn').href = '/console?demo=1';
+    $('#trial-cta').hidden = !s.trials;
   }
   refresh(); setInterval(refresh, 15000);
   setInterval(() => { if (last?.keeper) $('#checked').textContent = ago(last.keeper.at); }, 1000);
