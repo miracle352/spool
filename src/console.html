@@ -182,7 +182,8 @@
   .chain .big { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
   .chain .big svg { width: 18px; height: 18px; flex: none; }
   .chainlist { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 5px; font: 12px var(--mono); }
-  .chainlist li { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+  .chainlist li { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); min-width: 0; }
+  .chainlist li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .chainlist li b { font-weight: 500; color: var(--verified); white-space: nowrap; }
   .chainlist li b.no { color: var(--danger); }
   .chain p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
@@ -971,7 +972,7 @@
       big.append(mark, v.ok ? 'Matches the chain' : (v.error ? 'Could not check' : 'Mismatch found'));
       big.style.color = v.ok ? 'var(--verified)' : 'var(--danger)';
       const ul = $('#chain-list'); ul.replaceChildren();
-      for (const srv of v.servers || []) ul.append(el('li', {}, el('span', {}, srv.name.split(':')[0]), el('b', { class: srv.onChain ? '' : 'no' }, srv.onChain ? 'registered' : 'not on chain')));
+      for (const srv of v.servers || []) ul.append(el('li', { title: srv.name }, el('span', {}, srv.name.split('.')[0]), el('b', { class: srv.onChain ? '' : 'no' }, srv.onChain ? 'registered on chain' : 'not on chain')));
       const note = $('#chain-note'); note.replaceChildren();
       if (v.error) note.append(v.error);
       else note.append(
