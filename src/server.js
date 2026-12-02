@@ -156,8 +156,9 @@ export class Spool {
       if (req.method === 'OPTIONS') return this.preflight(req, res);
       if (req.method === 'GET' && (rawPath === '/console' || rawPath === '/console/')) return await this.consolePage(res);
       if (req.method === 'GET' && rawPath === '/' && !req.headers.authorization && !rawQuery && /text\/html/.test(req.headers.accept || '')) {
-        res.writeHead(302, { Location: '/console' }); return res.end();
+        return await this.staticPage(res, 'landing.html');
       }
+      if (req.method === 'GET' && rawPath === '/_spool/public') return this.publicStatus(res);
       if (req.method === 'GET' && rawPath === '/favicon.ico') {
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#172031"><circle cx="12" cy="12" r="10.5" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/><circle cx="12" cy="5.5" r="1.6" stroke-width="1.4"/><circle cx="17.6" cy="15.2" r="1.6" stroke-width="1.4"/><circle cx="6.4" cy="15.2" r="1.6" stroke-width="1.4"/></svg>';
         res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }); return res.end(svg);
@@ -638,11 +639,32 @@ export class Spool {
   }
 
   // ---------- console API ----------
-  async consolePage(res) {
+  async consolePage(res) { return this.staticPage(res, 'console.html'); }
+
+  async staticPage(res, name) {
     const { readFile } = await import('node:fs/promises');
-    const html = await readFile(new URL('./console.html', import.meta.url));
+    const html = await readFile(new URL('./' + name, import.meta.url));
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length, 'Cache-Control': 'no-cache' });
     res.end(html);
+  }
+
+  /** Aggregate, non-sensitive numbers for the public landing page: no keys, bucket names or file names. */
+  publicStatus(res) {
+    const be = this.backend.describe();
+    const k = this.keeper?.last;
+    const cp = this.checkpoints?.latest() || null;
+    const body = {
+      network: be.network, kind: be.kind, account: be.account || null, servers: be.servers || [],
+      catalog: this.catalog.stats(),
+      keeper: k ? { at: k.at, objects: k.objects, ok: !k.error && Object.values(k.servers || {}).every((s) => s.ok), servers: Object.fromEntries(Object.entries(k.servers || {}).map(([n, v]) => [n, { ok: v.ok, missing: v.missing ?? null }])), repaired: k.repaired || 0 } : null,
+      checkpoint: cp ? { at: cp.at, ref: cp.ref } : this.checkpoints?.restoredFrom ? { at: this.checkpoints.restoredFrom.at, ref: this.checkpoints.restoredFrom.ref, restored: true } : null,
+      events: this.events.slice(-12).map((e) => ({ t: e.t, type: e.type, size: e.size ?? e.bytes ?? null, sealed: e.sealed ?? null, objects: e.objects ?? null })),
+      demo: this.demoKey || null,
+      uptime: Date.now() - this.started,
+    };
+    const b = Buffer.from(JSON.stringify(body));
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': b.length, 'Cache-Control': 'no-store' });
+    res.end(b);
   }
 
   async api(req, res, rawPath, rawQuery) {

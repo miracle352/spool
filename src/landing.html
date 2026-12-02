@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spool: your S3 tools, stored on X Layer</title>
+<meta name="description" content="Spool is an S3-compatible gateway for TapeRelay. Point any S3 tool at Spool and its files are stored on X Layer, encrypted, copied to every server and checked forever.">
+<meta property="og:title" content="Spool: your S3 tools, stored on X Layer">
+<meta property="og:description" content="Change one URL. Your files live on TapeRelay.">
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #e9ebe7;
+    --paper: #f6f6f2;
+    --ink: #151c2c;
+    --muted: #5b6475;
+    --line: #c6ccc4;
+    --cobalt: #2f4bc9;
+    --cobalt-deep: #2238a3;
+    --verified: #1f8a70;
+    --cell: #d3d8d0;
+    --cell-dark: #2a3040;
+    --sans: "Schibsted Grotesk", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    --max: 1180px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--sans); overflow-x: hidden; }
+  body::before { /* paper grain */
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50; opacity: 0.35; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.45  0 0 0 0 0.47  0 0 0 0 0.45  0 0 0 0.35 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--cobalt); outline-offset: 3px; border-radius: 4px; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 28px; position: relative; }
+  .guides { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
+  .guides::before, .guides::after { content: ""; position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--line); }
+  .guides::before { left: max(14px, calc(50% - var(--max) / 2)); }
+  .guides::after { right: max(14px, calc(50% - var(--max) / 2)); }
+  .mono { font-family: var(--mono); }
+  section { position: relative; z-index: 2; }
+
+  /* ---------- nav ---------- */
+  nav.pill {
+    position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 40;
+    display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: 999px;
+    background: rgba(246, 246, 242, 0.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--line); box-shadow: 0 8px 30px rgba(21, 28, 44, 0.08); width: max-content; max-width: calc(100% - 24px);
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 19px; letter-spacing: -0.02em; text-decoration: none; }
+  .reel { width: 22px; height: 22px; color: var(--ink); }
+  .spin { animation: spin 5s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ticker { font: 13px var(--mono); color: var(--muted); padding-left: 14px; border-left: 1px solid var(--line); white-space: nowrap; overflow: hidden; max-width: 330px; }
+  .ticker .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--verified); margin-right: 7px; box-shadow: 0 0 0 0 rgba(31, 138, 112, 0.5); animation: ping 2.2s infinite; vertical-align: 1px; }
+  @keyframes ping { 70% { box-shadow: 0 0 0 7px rgba(31, 138, 112, 0); } 100% { box-shadow: 0 0 0 0 rgba(31, 138, 112, 0); } }
+  .caret { display: inline-block; width: 7px; height: 14px; background: var(--cobalt); vertical-align: -2px; margin-left: 2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .navlinks { display: flex; gap: 4px; }
+  .navlinks a { text-decoration: none; font-size: 15px; padding: 6px 10px; border-radius: 999px; color: var(--muted); }
+  .navlinks a:hover { color: var(--ink); background: rgba(21, 28, 44, 0.05); }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .lang button { border: 0; background: none; font: 13px var(--sans); padding: 5px 10px; cursor: pointer; color: var(--muted); }
+  .lang button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 11px 20px; font: 600 15px var(--sans); text-decoration: none; cursor: pointer; border: 1px solid var(--ink); background: transparent; color: var(--ink); transition: transform 0.2s, background 0.2s, color 0.2s; }
+  .btn:hover { transform: translateY(-2px); }
+  .btn.solid { background: var(--cobalt); border-color: var(--cobalt); color: #fff; }
+  .btn.solid:hover { background: var(--cobalt-deep); }
+  .btn.small { padding: 7px 14px; font-size: 14px; }
+
+  /* ---------- hero ---------- */
+  .hero { min-height: 100vh; padding: 140px 0 80px; display: flex; align-items: center; overflow: hidden; }
+  #field { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+  .hero .wrap { z-index: 2; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr); gap: 48px; align-items: center; }
+  h1.mega { margin: 0; font-weight: 900; font-size: clamp(54px, 8.4vw, 118px); line-height: 0.92; letter-spacing: -0.045em; }
+  h1.mega span { display: block; }
+  html[lang="zh-CN"] h1.mega { font-size: clamp(46px, 6.6vw, 96px); line-height: 1.08; letter-spacing: -0.02em; }
+  html[lang="zh-CN"] h1.mega span { white-space: nowrap; }
+  .live h2 small { white-space: nowrap; }
+  h1.mega .outline { color: transparent; -webkit-text-stroke: 2px var(--ink); font-weight: 800; }
+  .blurin { opacity: 0; filter: blur(16px); transform: translateY(24px); animation: blurin 1.1s cubic-bezier(.2, .7, .1, 1) forwards; }
+  .blurin.d1 { animation-delay: 0.15s; } .blurin.d2 { animation-delay: 0.35s; } .blurin.d3 { animation-delay: 0.6s; } .blurin.d4 { animation-delay: 0.85s; } .blurin.d5 { animation-delay: 1.1s; }
+  @keyframes blurin { to { opacity: 1; filter: blur(0); transform: none; } }
+  .lede { font-size: 21px; line-height: 1.5; max-width: 34ch; margin: 26px 0 0; color: var(--muted); }
+  .lede strong { color: var(--ink); font-weight: 600; }
+  .swap { overflow-x: auto; margin-top: 28px; background: var(--ink); color: #e9ecf3; border-radius: 12px; padding: 16px 20px; font: 15px/1.7 var(--mono); max-width: 540px; position: relative; overflow: hidden; }
+  .swap .old { color: #8892a6; position: relative; display: inline-block; }
+  .swap .old::after { content: ""; position: absolute; left: 0; top: 52%; height: 2px; background: #e4685a; width: 0; animation: strike 0.7s 1.9s ease-out forwards; }
+  @keyframes strike { to { width: 100%; } }
+  .swap .new { display: block; color: #9fe5cf; clip-path: inset(0 100% 0 0); animation: type 1.2s 2.5s steps(42) forwards; }
+  @keyframes type { to { clip-path: inset(0 0 0 0); } }
+  .swap .k { color: #8ea4ff; }
+  .ctas { display: flex; gap: 12px; margin-top: 30px; flex-wrap: wrap; }
+
+  /* live widget */
+  .live { background: rgba(246, 246, 242, 0.92); border: 1px solid var(--line); border-radius: 18px; padding: 22px; box-shadow: 0 30px 80px rgba(21, 28, 44, 0.12); backdrop-filter: blur(6px); }
+  .live h2 { margin: 0; font-size: 17px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .live h2 small { font: 12px var(--mono); color: var(--muted); font-weight: 400; }
+  .track { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: center; margin-top: 14px; }
+  .strip { display: flex; flex-wrap: wrap; gap: 3px; padding: 7px; background: var(--cell-dark); border-radius: 6px; min-height: 30px; }
+  .strip i { width: 11px; height: 14px; border-radius: 2px; background: #424a5c; transition: background 0.4s, transform 0.4s; }
+  .strip i.on { background: var(--verified); }
+  .strip i.flash { background: #8ff0d3; transform: scaleY(1.25); }
+  .tl { grid-column: 2; display: flex; justify-content: space-between; gap: 8px; font: 12px var(--mono); color: var(--muted); margin: 4px 0 0 36px; }
+  .tl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tl b { color: var(--verified); font-weight: 500; }
+  .log { list-style: none; margin: 18px 0 0; padding: 12px 0 0; border-top: 1px dashed var(--line); font: 13px/1.5 var(--mono); max-height: 132px; overflow: hidden; }
+  .log li { display: flex; gap: 10px; animation: logIn 0.5s ease-out; }
+  .log time { color: var(--muted); flex: none; }
+  @keyframes logIn { from { opacity: 0; transform: translateX(-8px); } }
+
+  /* ---------- stats ---------- */
+  .stats { padding: 40px 0 20px; }
+  .stats .wrap { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+  .stat { border-bottom: 1px dashed var(--line); padding-bottom: 14px; }
+  .stat .n { font-weight: 800; font-size: clamp(40px, 5vw, 64px); letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .stat p { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
+
+  /* ---------- marquee ---------- */
+  .marquee { overflow: hidden; padding: 48px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); margin-top: 40px; }
+  .marquee .row { display: flex; gap: 36px; width: max-content; animation: slide 38s linear infinite; }
+  .marquee:hover .row { animation-play-state: paused; }
+  .marquee span { font-size: clamp(30px, 4vw, 52px); font-weight: 700; letter-spacing: -0.03em; white-space: nowrap; color: #9aa1ae; transition: color 0.2s; }
+  .marquee span:hover { color: var(--ink); }
+  .marquee em { font-style: normal; color: var(--cobalt); font-size: 34px; align-self: center; }
+  @keyframes slide { to { transform: translateX(-50%); } }
+
+  /* ---------- generic sections ---------- */
+  .block { padding: 120px 0 40px; }
+  .kicker { font: 14px var(--mono); color: var(--cobalt); margin: 0 0 14px; }
+  h2.big { font-size: clamp(38px, 5vw, 68px); line-height: 1; letter-spacing: -0.04em; margin: 0 0 20px; font-weight: 800; max-width: 16ch; }
+  .sub { color: var(--muted); font-size: 19px; max-width: 56ch; margin: 0 0 40px; }
+  .reveal { opacity: 0; transform: translateY(40px); filter: blur(6px); transition: opacity 0.9s cubic-bezier(.2, .7, .1, 1), transform 0.9s cubic-bezier(.2, .7, .1, 1), filter 0.9s; }
+  .reveal.in { opacity: 1; transform: none; filter: none; }
+
+  /* pipeline */
+  .pipe { background: var(--paper); border: 1px solid var(--line); border-radius: 20px; padding: 30px; }
+  .pipe svg { width: 100%; height: auto; display: block; }
+  .pipe text { font-family: var(--sans); }
+  .node rect { fill: #fff; stroke: var(--ink); stroke-width: 1.5; }
+  .node.spool rect { fill: var(--ink); }
+  .node.spool text { fill: #fff; }
+  .wire { fill: none; stroke: var(--line); stroke-width: 2; stroke-dasharray: 6 6; animation: dash 1.2s linear infinite; }
+  @keyframes dash { to { stroke-dashoffset: -24; } }
+  .steps3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 30px; }
+  .steps3 h3 { margin: 0 0 6px; font-size: 20px; }
+  .steps3 p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  /* fixes */
+  .fixes { border-top: 1px solid var(--ink); }
+  .fix { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; padding: 26px 0; border-bottom: 1px dashed var(--line); }
+  .fix h3 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+  .fix .was { color: var(--muted); margin: 6px 0 0; font-size: 16px; }
+  .fix .now { margin: 0; font-size: 17px; }
+  .fix .now::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--verified); margin-right: 10px; vertical-align: 1px; }
+
+  /* found */
+  .found { display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: start; }
+  pre.term { margin: 0; background: var(--ink); color: #dfe4ee; border-radius: 14px; padding: 22px; font: 13.5px/1.65 var(--mono); overflow: auto; }
+  pre.term .c { color: #8892a6; } pre.term .g { color: #9fe5cf; } pre.term .r { color: #ff9b8c; }
+
+  /* agents */
+  .agents { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 26px; }
+  .panel h3 { margin: 0 0 8px; font-size: 22px; }
+  .panel p { color: var(--muted); margin: 0 0 16px; }
+
+  /* pricing */
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid var(--ink); border-radius: 18px; overflow: hidden; background: var(--paper); }
+  .plan { padding: 30px; border-right: 1px solid var(--line); }
+  .plan:last-child { border-right: 0; }
+  .plan.featured { background: var(--ink); color: var(--paper); }
+  .plan.featured p, .plan.featured li { color: #b9c0cf; }
+  .plan h3 { margin: 0; font-size: 20px; }
+  .plan .price { font-size: 42px; font-weight: 800; letter-spacing: -0.03em; margin: 14px 0 4px; }
+  .plan p { color: var(--muted); margin: 0 0 16px; font-size: 15px; }
+  .plan ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15px; }
+
+  /* start */
+  ol.start { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; gap: 18px; }
+  ol.start li { counter-increment: s; display: grid; grid-template-columns: 64px 1fr; gap: 18px; align-items: start; padding: 22px 0; border-bottom: 1px dashed var(--line); }
+  ol.start li::before { content: counter(s); font-weight: 900; font-size: 46px; line-height: 1; letter-spacing: -0.04em; color: var(--cobalt); }
+  ol.start h3 { margin: 0 0 6px; font-size: 21px; }
+  ol.start p { margin: 0; color: var(--muted); }
+  code.inline { font: 14px var(--mono); background: var(--paper); border: 1px solid var(--line); padding: 2px 7px; border-radius: 6px; color: var(--ink); }
+
+  footer { padding: 90px 0 60px; position: relative; z-index: 2; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 30px; flex-wrap: wrap; align-items: end; }
+  .bigmark { font-size: clamp(80px, 16vw, 220px); font-weight: 900; letter-spacing: -0.06em; line-height: 0.8; margin: 0; }
+  footer nav a { display: block; color: var(--muted); text-decoration: none; margin: 4px 0; }
+  footer nav a:hover { color: var(--ink); }
+
+  /* ---------- tour ---------- */
+  .tour-mask { position: fixed; z-index: 90; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(21, 28, 44, 0.62); transition: all 0.55s cubic-bezier(.2, .7, .1, 1); pointer-events: none; }
+  .tour-card { position: fixed; z-index: 91; width: min(380px, calc(100vw - 32px)); background: var(--paper); border-radius: 16px; padding: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); transition: top 0.55s cubic-bezier(.2, .7, .1, 1), left 0.55s cubic-bezier(.2, .7, .1, 1), opacity 0.3s; }
+  .tour-card h4 { margin: 0 0 6px; font-size: 19px; }
+  .tour-card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .tour-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; gap: 10px; }
+  .dots { display: flex; gap: 5px; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  .dots i.on { background: var(--cobalt); width: 18px; border-radius: 4px; }
+  .tour-foot .bts { display: flex; gap: 6px; }
+
+  @media (max-width: 960px) {
+    .hero .wrap, .found, .agents { grid-template-columns: minmax(0, 1fr); }
+    .hero { padding-top: 110px; }
+    .lede { font-size: 18px; }
+    .stats .wrap { grid-template-columns: repeat(2, 1fr); }
+    .steps3, .plans { grid-template-columns: 1fr; }
+    .plan { border-right: 0; border-bottom: 1px solid var(--line); }
+    .fix { grid-template-columns: 1fr; gap: 8px; }
+    .navlinks, .ticker { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001s !important; animation-delay: 0s !important; transition-duration: 0.001s !important; }
+    .reveal { opacity: 1; transform: none; filter: none; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="reel" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10.5" stroke-width="1.6"/><circle cx="12" cy="12" r="3" stroke-width="1.6"/><circle cx="12" cy="5.5" r="1.6" stroke-width="1.3"/><circle cx="17.6" cy="15.2" r="1.6" stroke-width="1.3"/><circle cx="6.4" cy="15.2" r="1.6" stroke-width="1.3"/></symbol>
+</svg>
+<div class="guides" aria-hidden="true"></div>
+
+<nav class="pill" aria-label="Main">
+  <a class="brand" href="#top"><svg class="reel spin"><use href="#reel"/></svg>spool</a>
+  <div class="ticker" aria-live="polite"><span class="dot"></span><span id="ticker-text">connecting to TapeRelay</span><span class="caret"></span></div>
+  <div class="navlinks">
+    <a href="#how" data-i18n="nav.how">How it works</a>
+    <a href="#tools" data-i18n="nav.tools">Tools</a>
+    <a href="#agents" data-i18n="nav.agents">Agents</a>
+    <a href="#pricing" data-i18n="nav.pricing">Pricing</a>
+  </div>
+  <div class="lang" role="group" aria-label="Language"><button data-lang="en" aria-pressed="true">EN</button><button data-lang="zh" aria-pressed="false">中文</button></div>
+  <a class="btn solid small" href="/console" data-i18n="nav.console">Open console</a>
+</nav>
+
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <canvas id="field" aria-hidden="true"></canvas>
+    <div class="wrap">
+      <div>
+        <h1 class="mega" id="hero-title"><span class="blurin d1" data-i18n="hero.l1">Your S3.</span><span class="outline blurin d2" data-i18n="hero.l2">On X Layer.</span></h1>
+        <p class="lede blurin d3" data-i18n-html="hero.lede">Point any S3 tool at Spool and its files live on <strong>TapeRelay</strong>: encrypted, copied to every server, checked forever. Nothing to learn.</p>
+        <div class="swap blurin d4" aria-label="Change one environment variable">
+          <span class="old"><span class="k">AWS_ENDPOINT_URL</span>=https://s3.amazonaws.com</span>
+          <span class="new"><span class="k">AWS_ENDPOINT_URL</span>=<span id="endpoint">https://spool.example</span></span>
+        </div>
+        <div class="ctas blurin d5">
+          <button class="btn solid" id="tour-btn" data-i18n="hero.tour">Take the tour</button>
+          <a class="btn" href="/console?demo=1" id="demo-btn" data-i18n="hero.demo">Open the live demo</a>
+        </div>
+      </div>
+      <aside class="live blurin d4" id="live" aria-label="Live status from TapeRelay mainnet">
+        <h2><span data-i18n="live.title">Live from TapeRelay</span><small id="live-circuit">circuit …</small></h2>
+        <div id="tracks"></div>
+        <ul class="log" id="log"></ul>
+      </aside>
+    </div>
+  </section>
+
+  <section class="stats" id="stats" aria-label="Live numbers">
+    <div class="wrap">
+      <div class="stat reveal"><div class="n" data-count="files">0</div><p data-i18n="stats.files">files stored through Spool</p></div>
+      <div class="stat reveal"><div class="n" data-count="pieces">0</div><p data-i18n="stats.pieces">pieces on TapeRelay, each SHA-256 verified</p></div>
+      <div class="stat reveal"><div class="n" data-count="servers">0</div><p data-i18n="stats.servers">independent servers holding every piece</p></div>
+      <div class="stat reveal"><div class="n" id="checked">–</div><p data-i18n="stats.checked">since every copy was last checked</p></div>
+    </div>
+  </section>
+
+  <section class="marquee" id="tools" aria-label="Tools that work with Spool">
+    <div class="row" id="marquee"></div>
+  </section>
+
+  <section class="block" id="how">
+    <div class="wrap">
+      <p class="kicker reveal">how it works</p>
+      <h2 class="big reveal" data-i18n="how.title">One gateway between your app and X Layer.</h2>
+      <p class="sub reveal" data-i18n="how.sub">Your app keeps speaking S3. Spool turns every request into TapeRelay files on your own circuit, and keeps them healthy.</p>
+      <div class="pipe reveal" aria-hidden="true">
+        <svg viewBox="0 0 1000 300">
+          <path id="w1" class="wire" d="M190 150 C 300 150, 300 150, 410 150"/>
+          <path id="w2" class="wire" d="M590 150 C 680 150, 700 60, 790 60"/>
+          <path id="w3" class="wire" d="M590 150 C 690 150, 690 150, 790 150"/>
+          <path id="w4" class="wire" d="M590 150 C 680 150, 700 240, 790 240"/>
+          <g class="node"><rect x="20" y="105" width="170" height="90" rx="14"/><text x="105" y="145" text-anchor="middle" font-size="20" font-weight="700">Your app</text><text x="105" y="170" text-anchor="middle" font-size="14" fill="#5b6475">aws, rclone, SDKs</text></g>
+          <g class="node spool"><rect x="410" y="95" width="180" height="110" rx="16"/><text x="500" y="145" text-anchor="middle" font-size="24" font-weight="800">Spool</text><text x="500" y="172" text-anchor="middle" font-size="13" fill="#b9c0cf">S3 in, TapeRelay out</text></g>
+          <g class="node"><rect x="790" y="30" width="190" height="60" rx="12"/><text x="885" y="66" text-anchor="middle" font-size="16" font-weight="600">relay1.taperelay</text></g>
+          <g class="node"><rect x="790" y="120" width="190" height="60" rx="12"/><text x="885" y="156" text-anchor="middle" font-size="16" font-weight="600">relay2.taperelay</text></g>
+          <g class="node"><rect x="790" y="210" width="190" height="60" rx="12"/><text x="885" y="246" text-anchor="middle" font-size="16" font-weight="600">relay3.taperelay</text></g>
+          <g id="packets"></g>
+        </svg>
+      </div>
+      <div class="steps3">
+        <div class="reveal"><h3 data-i18n="how.s1t">Speaks S3</h3><p data-i18n="how.s1">Signed requests, multipart uploads, ranges, share links, copies. Your existing code doesn't change.</p></div>
+        <div class="reveal"><h3 data-i18n="how.s2t">Seals and chunks</h3><p data-i18n="how.s2">Private buckets are encrypted before anything leaves the gateway, in 1 MiB pieces that line up with TapeRelay's.</p></div>
+        <div class="reveal"><h3 data-i18n="how.s3t">Keeps every copy</h3><p data-i18n="how.s3">Every piece goes to every server on your circuit. The keeper checks them and repairs anything missing.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="fixes">
+    <div class="wrap">
+      <p class="kicker reveal">built for TapeRelay</p>
+      <h2 class="big reveal" data-i18n="fix.title">The sharp edges, handled.</h2>
+      <p class="sub reveal" data-i18n="fix.sub">TapeRelay is powerful and new. These are the places an ordinary app would slip, and what Spool does instead.</p>
+      <div class="fixes" id="fix-list"></div>
+    </div>
+  </section>
+
+  <section class="block" id="found">
+    <div class="wrap found">
+      <div>
+        <p class="kicker reveal">found while building</p>
+        <h2 class="big reveal" data-i18n="found.title">Deleting one file can quietly break another.</h2>
+        <p class="sub reveal" data-i18n="found.sub">TapeRelay stores identical chunks once per circuit. Its delete call releases every chunk of a file unless you list every other file that shares it. Most apps won't. We reproduced it with the official client, and Spool reference-counts every piece so it can't happen.</p>
+        <a class="btn reveal" href="https://github.com/miracle352/spool/blob/main/test/footgun-dedup-delete.mjs" data-i18n="found.cta">Read the reproduction</a>
+      </div>
+      <pre class="term reveal" aria-label="Reproduction output"><span class="c">$ node test/footgun-dedup-delete.mjs</span>
+uploaded two files that share 3 of their 4 chunks
+removed file A: released 6 objects (kept 0)
+file B replica check: <span class="r">{"ok":false,"missing":3}</span>
+
+<span class="r">RESULT: deleting file A released chunks that
+file B still needs.</span>
+
+<span class="c"># the same delete through Spool</span>
+<span class="c">$ aws s3 rm s3://reports/report-final.pdf</span>
+Deleted report-final.pdf, <span class="g">kept 3 pieces another
+file still uses</span></pre>
+    </div>
+  </section>
+
+  <section class="block" id="agents">
+    <div class="wrap">
+      <p class="kicker reveal">for AI agents</p>
+      <h2 class="big reveal" data-i18n="agents.title">Agents can store files on X Layer too.</h2>
+      <p class="sub reveal" data-i18n="agents.sub">An MCP server gives Claude or any agent a place to keep files. x402 lets an agent pay for storage itself, in USDT on X Layer, with no account.</p>
+      <div class="agents">
+        <div class="panel reveal"><h3>MCP</h3><p data-i18n="agents.mcp">Add Spool to any MCP client. The agent can list, read and save files in your buckets.</p>
+<pre class="term">{ "mcpServers": { "spool": {
+  "command": "npx",
+  "args": ["spool-s3", "mcp"],
+  "env": { "SPOOL_ENDPOINT": "<span id="ep2">https://…</span>" }
+} } }</pre></div>
+        <div class="panel reveal"><h3>x402</h3><p data-i18n="agents.x402">Without keys, an upload gets a payment request. The agent signs a USDT0 transfer on X Layer and retries.</p>
+<pre class="term"><span class="c">PUT /agents/memory.json</span>
+<span class="r">402 Payment Required</span>
+{ "x402Version": 2, "accepts": [{
+  "network": "eip155:196",
+  "asset": "USDT0",
+  "maxAmountRequired": "<span class="g">price per GB</span>"
+}] }</pre></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="pricing">
+    <div class="wrap">
+      <p class="kicker reveal">pricing</p>
+      <h2 class="big reveal" data-i18n="price.title">Pay in USDT. No card, no AWS account.</h2>
+      <p class="sub reveal" data-i18n="price.sub">Storage underneath is TapeRelay's, paid in $BEM. Spool handles that for you.</p>
+      <div class="plans reveal">
+        <div class="plan"><h3 data-i18n="price.self">Self-host</h3><div class="price">$0</div><p data-i18n="price.selfp">Open source, MIT. Run it next to your app with your own circuit.</p><ul><li data-i18n="price.self1">Your keys never leave your machine</li><li data-i18n="price.self2">Local test nodes included</li></ul></div>
+        <div class="plan featured"><h3 data-i18n="price.host">Hosted</h3><div class="price" data-i18n="price.hostp">Per GB</div><p data-i18n="price.hostd">We run the gateway. You get an endpoint and keys, and pay monthly in USDT on X Layer.</p><ul><li data-i18n="price.host1">Copies checked and repaired for you</li><li data-i18n="price.host2">Agents pay per upload with x402</li></ul></div>
+        <div class="plan"><h3 data-i18n="price.free">Start free</h3><div class="price">5 GiB</div><p data-i18n="price.freep">Each TapeRelay server gives every circuit 5 GiB free during the test period.</p><ul><li data-i18n="price.free1">Enough to try every tool</li><li data-i18n="price.free2">Upgrade when you need more</li></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="start">
+    <div class="wrap">
+      <p class="kicker reveal">get started</p>
+      <h2 class="big reveal" data-i18n="start.title">Running in three steps.</h2>
+      <ol class="start">
+        <li class="reveal"><div><h3 data-i18n="start.1t">Open a circuit</h3><p data-i18n-html="start.1">In the <a href="https://www.taperelay.com/console/">TapeRelay console</a>, open a circuit on X Layer. It costs 0.0813 OKB once.</p></div></li>
+        <li class="reveal"><div><h3 data-i18n="start.2t">Create a key</h3><p data-i18n-html="start.2">Make a developer key with <code class="inline">objects</code>, <code class="inline">release</code> and <code class="inline">pointers</code>.</p></div></li>
+        <li class="reveal"><div><h3 data-i18n="start.3t">Run Spool</h3><p><code class="inline">TAPERELAY_KEY=trk1_… npx spool-s3 serve --backend taperelay</code></p></div></li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="bigmark">spool</p>
+    <nav aria-label="Footer">
+      <a href="https://github.com/miracle352/spool">GitHub</a>
+      <a href="/console" data-i18n="nav.console">Open console</a>
+      <a href="https://www.taperelay.com/console/">TapeRelay console</a>
+      <a href="https://web3.okx.com/xlayer/build-x-series" data-i18n="foot.built">Built for X Layer TapeOut Accelerate</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const endpoint = location.origin;
+  $('#endpoint').textContent = endpoint;
+  $('#ep2').textContent = endpoint;
+
+  // ---------- i18n ----------
+  const T = {
+    en: {},
+    zh: {
+      'nav.how': '原理', 'nav.tools': '工具', 'nav.agents': '智能体', 'nav.pricing': '价格', 'nav.console': '打开控制台',
+      'hero.l1': '你的 S3，', 'hero.l2': '存在 X Layer。',
+      'hero.lede': '把任何 S3 工具指向 Spool，文件就存进 <strong>TapeRelay</strong>：先加密，再复制到每一台服务器，并且一直核对。不用学任何新东西。',
+      'hero.tour': '跟着看一遍', 'hero.demo': '打开在线演示',
+      'live.title': '来自 TapeRelay 的实时状态',
+      'stats.files': '经 Spool 存储的文件', 'stats.pieces': 'TapeRelay 上的数据块，每块都按 SHA-256 核对', 'stats.servers': '每块数据都有副本的独立服务器', 'stats.checked': '距上次核对全部副本',
+      'how.title': '你的应用和 X Layer 之间，只隔一个网关。', 'how.sub': '应用照旧说 S3。Spool 把每个请求变成你自己电路上的 TapeRelay 文件，并让它们一直完好。',
+      'how.s1t': '说 S3 的语言', 'how.s1': '签名请求、分片上传、按范围读取、分享链接、复制。现有代码一行不用改。',
+      'how.s2t': '先加密，再切块', 'how.s2': '私有桶的内容在离开网关之前就加密好，按 1 MiB 切块，正好对齐 TapeRelay 的块。',
+      'how.s3t': '守住每一份副本', 'how.s3': '每块数据都存到电路里的每一台服务器。守护进程定期核对，缺了就补。',
+      'fix.title': '那些容易踩的坑，已经替你填好。', 'fix.sub': 'TapeRelay 强大而且很新。下面是普通应用容易出错的地方，以及 Spool 的做法。',
+      'found.title': '删一个文件，可能悄悄弄坏另一个。', 'found.sub': 'TapeRelay 在同一个电路里只存一份相同的块。它的删除接口会释放文件的全部块，除非你列出所有共用这些块的其他文件。大多数应用不会这么做。我们用官方客户端复现了这个问题；Spool 给每一块记引用次数，所以不会发生。', 'found.cta': '查看复现代码',
+      'agents.title': '智能体也能把文件存到 X Layer。', 'agents.sub': 'MCP 服务让 Claude 或任何智能体有地方存文件。x402 让智能体自己用 X Layer 上的 USDT 付存储费，不需要账号。',
+      'agents.mcp': '把 Spool 加到任何 MCP 客户端。智能体就能列出、读取和保存你桶里的文件。', 'agents.x402': '没有密钥时，上传会收到一个付款请求。智能体在 X Layer 上签一笔 USDT0 转账，再重试一次。',
+      'price.title': '用 USDT 付款。不用信用卡，不用 AWS 账号。', 'price.sub': '底层存储来自 TapeRelay，用 $BEM 结算，这些都由 Spool 替你处理。',
+      'price.self': '自己部署', 'price.selfp': '开源，MIT 许可。用你自己的电路，部署在你的应用旁边。', 'price.self1': '密钥从不离开你的机器', 'price.self2': '自带本地测试节点',
+      'price.host': '托管服务', 'price.hostp': '按 GB 计费', 'price.hostd': '我们运行网关，你拿到地址和密钥，每月用 X Layer 上的 USDT 付款。', 'price.host1': '副本由我们核对和修复', 'price.host2': '智能体可用 x402 按次付费',
+      'price.free': '免费开始', 'price.freep': '测试期内，每台 TapeRelay 服务器给每个电路 5 GiB 免费空间。', 'price.free1': '足够试遍所有工具', 'price.free2': '需要更多时再升级',
+      'start.title': '三步跑起来。', 'start.1t': '开通电路', 'start.1': '在 <a href="https://www.taperelay.com/console/">TapeRelay 控制台</a> 开通一个 X Layer 上的电路，一次性花费 0.0813 OKB。',
+      'start.2t': '生成密钥', 'start.2': '生成一把开发者密钥，勾选 <code class="inline">objects</code>、<code class="inline">release</code> 和 <code class="inline">pointers</code>。', 'start.3t': '运行 Spool',
+      'foot.built': '为 X Layer TapeOut Accelerate 而做',
+    },
+  };
+  document.querySelectorAll('[data-i18n],[data-i18n-html]').forEach((el) => {
+    const k = el.dataset.i18n || el.dataset.i18nHtml;
+    T.en[k] = el.dataset.i18nHtml ? el.innerHTML : el.textContent;
+  });
+  let lang = 'en';
+  try { lang = localStorage.getItem('spool-lang') || (navigator.language.startsWith('zh') ? 'zh' : 'en'); } catch {}
+  function setLang(l) {
+    lang = l;
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = T[l][el.dataset.i18n] ?? T.en[el.dataset.i18n]; });
+    document.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = T[l][el.dataset.i18nHtml] ?? T.en[el.dataset.i18nHtml]; });
+    document.querySelectorAll('.lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === l)));
+    renderFixes();
+    try { localStorage.setItem('spool-lang', l); } catch {}
+  }
+  document.querySelectorAll('.lang button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
+
+  // ---------- fixes list ----------
+  const FIXES = {
+    en: [
+      ['Public by default', 'Anyone with a file\'s hash can read it.', 'Private buckets are encrypted with AES-256-GCM before upload.'],
+      ['Shared chunks', 'Deleting one file can release pieces another file needs.', 'Every piece is reference-counted. It\'s released only when nothing uses it.'],
+      ['No server-to-server copies', 'Checking and repairing copies is left to your app.', 'The keeper sweeps every server and re-uploads anything missing.'],
+      ['Remember every hash', 'Lose your database, lose your files.', 'The catalog is encrypted, stored on TapeRelay and found through a signed pointer.'],
+      ['No testnet', 'Every experiment costs real OKB.', 'spool dev runs local TapeRelay-compatible nodes with the official client.'],
+      ['Files must be 1 byte or more', 'Empty uploads fail.', 'Empty objects live in the catalog without a TapeRelay file.'],
+    ],
+    zh: [
+      ['默认公开', '知道文件哈希的人都能读取。', '私有桶在上传前用 AES-256-GCM 加密。'],
+      ['共用的块', '删一个文件可能释放另一个文件还要用的块。', '每一块都记引用次数，没人用了才释放。'],
+      ['服务器之间不互相复制', '核对和修复副本要应用自己做。', '守护进程巡检每台服务器，缺了就重新上传。'],
+      ['要记住每个哈希', '数据库丢了，文件也就找不回了。', '目录加密后存在 TapeRelay 上，用签名指针找到。'],
+      ['没有测试网', '每次试验都要花真的 OKB。', 'spool dev 运行本地的 TapeRelay 兼容节点，官方客户端直接可用。'],
+      ['文件至少 1 字节', '空文件上传会失败。', '空对象只记在目录里，不占 TapeRelay 文件。'],
+    ],
+  };
+  function renderFixes() {
+    const box = $('#fix-list'); box.replaceChildren();
+    for (const [t, was, now] of FIXES[lang]) {
+      const d = document.createElement('div'); d.className = 'fix reveal' + (fixesSeen ? ' in' : ''); d.style.transitionDelay = `${box.childElementCount * 90}ms`;
+      d.innerHTML = `<div><h3></h3><p class="was"></p></div><p class="now"></p>`;
+      d.querySelector('h3').textContent = t; d.querySelector('.was').textContent = was; d.querySelector('.now').textContent = now;
+      box.append(d);
+      if (!fixesSeen) io.observe(d);
+    }
+  }
+  let fixesSeen = false;
+
+  // ---------- marquee ----------
+  const tools = ['AWS CLI', 'rclone', 'restic', 'boto3', 'AWS SDK for JavaScript', 'Cyberduck', 'Nextcloud', 'Mastodon', 'Strapi', 'Go SDK', 'Java SDK', 'Terraform state'];
+  const row = $('#marquee');
+  for (let r = 0; r < 2; r++) for (const t of tools) { const s = document.createElement('span'); s.textContent = t; row.append(s); const e = document.createElement('em'); e.textContent = '✳'; row.append(e); }
+
+  // ---------- tape field (hero background) ----------
+  const cv = $('#field'), ctx = cv.getContext('2d');
+  let W = 0, H = 0, cells = [], dpr = Math.min(2, devicePixelRatio || 1);
+  const CW = 16, CH = 22, GAP = 5;
+  function layout() {
+    W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cells = [];
+    const cols = Math.ceil(W / (CW + GAP)) + 2, rows = Math.ceil(H / (CH + GAP)) + 2;
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) cells.push({ x, y, v: 0, t: Math.random() * 100 });
+    field.cols = cols; field.rows = rows;
+  }
+  const field = { cols: 0, rows: 0, heads: [] };
+  function spawnHead() { field.heads.push({ row: Math.floor(Math.random() * field.rows), col: -1, speed: 0.25 + Math.random() * 0.35, len: 6 + Math.floor(Math.random() * 14) }); }
+  let mouse = { x: -999, y: -999 };
+  addEventListener('pointermove', (e) => { mouse = { x: e.clientX, y: e.clientY + scrollY }; });
+  function draw(t) {
+    ctx.clearRect(0, 0, W, H);
+    if (Math.random() < 0.06 && field.heads.length < 9) spawnHead();
+    for (const h of field.heads) {
+      h.col += h.speed;
+      for (let i = 0; i < h.len; i++) { const c = cells[h.row * field.cols + Math.floor(h.col) - i]; if (c) c.v = Math.max(c.v, 1 - i / h.len); }
+    }
+    field.heads = field.heads.filter((h) => h.col - h.len < field.cols);
+    const off = (t / 60) % (CW + GAP);
+    for (const c of cells) {
+      const px = c.x * (CW + GAP) - off, py = c.y * (CH + GAP);
+      const dx = px - mouse.x, dy = py - (mouse.y - 0);
+      const near = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) / 160);
+      const fade = Math.min(1, Math.max(0, (py / H) * 1.3)); // stronger toward the bottom
+      const v = Math.max(c.v, near * 0.8);
+      ctx.globalAlpha = 0.12 + fade * 0.35 + v * 0.55;
+      ctx.fillStyle = v > 0.05 ? `rgba(${Math.round(31 + (143 - 31) * (1 - v))}, ${Math.round(138 + (240 - 138) * v * 0.5)}, ${Math.round(112 + 60 * v)}, 1)` : '#b9c0b8';
+      ctx.fillRect(px, py, CW, CH);
+      c.v *= 0.965;
+    }
+    ctx.globalAlpha = 1;
+    // wash so text stays readable
+    const g = ctx.createLinearGradient(0, 0, W * 0.7, 0);
+    g.addColorStop(0, 'rgba(233,235,231,0.94)'); g.addColorStop(1, 'rgba(233,235,231,0.35)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (!reduce) requestAnimationFrame(draw);
+  }
+  layout(); addEventListener('resize', layout);
+  requestAnimationFrame(draw);
+
+  // ---------- pipeline packets ----------
+  const packets = $('#packets');
+  function sendPacket() {
+    if (reduce || document.hidden) return;
+    const ns = 'http://www.w3.org/2000/svg';
+    const make = (pathId, delay, color) => {
+      const c = document.createElementNS(ns, 'rect'); c.setAttribute('width', 14); c.setAttribute('height', 18); c.setAttribute('rx', 3); c.setAttribute('x', -7); c.setAttribute('y', -9); c.setAttribute('fill', color);
+      const m = document.createElementNS(ns, 'animateMotion'); m.setAttribute('dur', '1.4s'); m.setAttribute('begin', `${delay}s`); m.setAttribute('fill', 'freeze');
+      const mp = document.createElementNS(ns, 'mpath'); mp.setAttribute('href', '#' + pathId); m.append(mp); c.append(m);
+      c.setAttribute('opacity', 0);
+      const a = document.createElementNS(ns, 'set'); a.setAttribute('attributeName', 'opacity'); a.setAttribute('to', 1); a.setAttribute('begin', `${delay}s`); c.append(a);
+      packets.append(c); setTimeout(() => c.remove(), (delay + 2) * 1000);
+      return c;
+    };
+    const base = packets.ownerSVGElement.getCurrentTime();
+    make('w1', base, '#2f4bc9');
+    for (const w of ['w2', 'w3', 'w4']) make(w, base + 1.3, '#1f8a70');
+  }
+  setInterval(sendPacket, 2200); sendPacket();
+
+  // ---------- scroll reveals ----------
+  var io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); if (e.target.classList.contains('fix')) fixesSeen = true; } }), { threshold: 0.15 });
+  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+
+  // ---------- live data ----------
+  const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`; };
+  const fmtB = (n) => { if (n == null) return ''; if (n < 1024) return `${n} B`; const u = ['KiB', 'MiB', 'GiB']; let i = -1; do { n /= 1024; i++; } while (n >= 1024 && i < 2); return `${n.toFixed(1)} ${u[i]}`; };
+  const words = { put: 'stored', get: 'read', delete: 'deleted', release: 'released unused pieces', copy: 'copied', 'create-bucket': 'bucket created', repair: 'repaired pieces', 'delete-bucket': 'bucket deleted' };
+  const counted = {};
+  function countTo(el, to) {
+    const from = counted[el.dataset.count] ?? 0; counted[el.dataset.count] = to;
+    if (reduce || from === to) { el.textContent = to.toLocaleString(); return; }
+    const t0 = performance.now();
+    const step = (t) => { const p = Math.min(1, (t - t0) / 1400); const e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(from + (to - from) * e).toLocaleString(); if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+  let last = null;
+  async function refresh() {
+    let s;
+    try { s = await (await fetch('/_spool/public', { cache: 'no-store' })).json(); } catch { $('#ticker-text').textContent = 'gateway waking up…'; return; }
+    last = s;
+    const circuit = (s.account || '').replace(/\.tape$/, '');
+    const mainnet = !/devnode|local/i.test(s.network || '');
+    $('#live-circuit').textContent = circuit ? `circuit ${circuit}${mainnet ? ', mainnet' : ', local'}` : s.kind;
+    const ok = s.keeper?.ok;
+    $('#ticker-text').textContent = `${mainnet ? 'mainnet' : 'local'} · ${circuit || s.kind} · ${s.keeper ? (ok ? 'all copies complete' : 'repairing copies') : 'starting'}`;
+    // tracks
+    const servers = s.servers.length ? s.servers : ['local'];
+    const pieces = Math.max(1, Math.min(48, s.catalog.storedObjects || 1));
+    const box = $('#tracks');
+    if (box.childElementCount !== servers.length * 2) {
+      box.replaceChildren();
+      for (const srv of servers) {
+        const tr = document.createElement('div'); tr.className = 'track';
+        tr.innerHTML = '<svg class="reel spin"><use href="#reel"/></svg><div class="strip"></div>';
+        const lb = document.createElement('div'); lb.className = 'tl'; lb.innerHTML = '<span></span><b></b>';
+        lb.querySelector('span').textContent = srv;
+        box.append(tr, lb);
+      }
+    }
+    [...box.querySelectorAll('.strip')].forEach((st, i) => {
+      const srv = servers[i]; const h = s.keeper?.servers?.[srv];
+      while (st.childElementCount < pieces) st.append(document.createElement('i'));
+      while (st.childElementCount > pieces) st.lastChild.remove();
+      [...st.children].forEach((c, j) => setTimeout(() => { c.classList.add('flash'); setTimeout(() => { c.classList.remove('flash'); c.classList.toggle('on', !h || h.ok || j >= (h.missing || 0)); }, 260); }, j * 35 + i * 120));
+      const lab = box.querySelectorAll('.tl b')[i]; lab.textContent = h ? (h.ok ? 'complete' : `${h.missing} missing`) : 'checking';
+    });
+    // log
+    const log = $('#log'); log.replaceChildren();
+    const evs = [...s.events].reverse().slice(0, 5);
+    if (s.checkpoint) evs.push({ t: s.checkpoint.at, type: s.checkpoint.restored ? 'restored catalog from TapeRelay' : 'catalog backed up', size: null });
+    if (s.keeper) evs.push({ t: s.keeper.at, type: `checked ${s.keeper.objects} pieces on ${Object.keys(s.keeper.servers || {}).length} servers`, size: null });
+    evs.sort((a, b) => b.t - a.t);
+    for (const e of evs.slice(0, 6)) {
+      const li = document.createElement('li');
+      const tm = document.createElement('time'); tm.textContent = new Date(e.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const tx = document.createElement('span'); tx.textContent = `${words[e.type] || e.type}${e.size ? ` ${fmtB(e.size)}` : ''}${e.sealed ? ', encrypted' : ''}`;
+      li.append(tm, tx); log.append(li);
+    }
+    // stats
+    countTo(document.querySelector('[data-count="files"]'), s.catalog.objects);
+    countTo(document.querySelector('[data-count="pieces"]'), s.catalog.storedObjects);
+    countTo(document.querySelector('[data-count="servers"]'), servers.length);
+    $('#checked').textContent = s.keeper ? ago(s.keeper.at) : '–';
+    if (s.demo) $('#demo-btn').href = '/console?demo=1';
+  }
+  refresh(); setInterval(refresh, 15000);
+  setInterval(() => { if (last?.keeper) $('#checked').textContent = ago(last.keeper.at); }, 1000);
+
+  // ---------- typed ticker effect on first load ----------
+  // (the text itself updates from live data; the caret blinks)
+
+  // ---------- guided tour ----------
+  const STEPS = {
+    en: [
+      ['#hero-title', 'The whole idea', 'Spool is a drop-in S3 endpoint. Anything that can talk to Amazon S3 can store its files on TapeRelay, on X Layer.'],
+      ['.swap', 'One line changes', 'This is the entire migration: the endpoint moves from Amazon to Spool. Code, tools and habits stay the same.'],
+      ['#live', 'Running on mainnet right now', 'These tracks are the real TapeRelay servers on this gateway\'s circuit. Green means every piece is there, checked by the keeper.'],
+      ['#stats', 'Live numbers, not marketing', 'Every number here comes from the gateway itself. Nothing is made up.'],
+      ['#how', 'How a file travels', 'Your app speaks S3, Spool encrypts and chunks, and every piece goes to every server on your circuit.'],
+      ['#fixes', 'Built around TapeRelay\'s edges', 'Encryption by default, safe deletes, repair, backups and local test nodes: the things an ordinary app would get wrong.'],
+      ['#found', 'Found while building', 'A delete in TapeRelay can quietly break other files. We reproduced it, and Spool prevents it.'],
+      ['#agents', 'Ready for AI agents', 'Agents can store files through MCP and pay for storage themselves with x402 on X Layer.'],
+      ['#pricing', 'A real business', 'Open source to self-host, or hosted and paid in USDT on X Layer. No card, no AWS account.'],
+      ['#demo-btn', 'Try it yourself', 'Open the console with a read-only demo key: browse the buckets, preview files and watch their copies.'],
+    ],
+    zh: [
+      ['#hero-title', '一句话说清楚', 'Spool 是一个可以直接替换的 S3 地址。能连 Amazon S3 的东西，都能把文件存进 X Layer 上的 TapeRelay。'],
+      ['.swap', '只改一行', '整个迁移就这一行：地址从 Amazon 换成 Spool。代码、工具和习惯都不用变。'],
+      ['#live', '此刻正在主网上运行', '这几条轨道就是这个网关电路上的真实 TapeRelay 服务器。绿色表示每一块都在，由守护进程核对过。'],
+      ['#stats', '实时数字，不是宣传', '这里的每个数字都直接来自网关本身。'],
+      ['#how', '一个文件怎么走', '应用说 S3，Spool 加密并切块，每一块都存到电路上的每一台服务器。'],
+      ['#fixes', '围绕 TapeRelay 的边角设计', '默认加密、安全删除、自动修复、备份和本地测试节点：普通应用容易出错的地方。'],
+      ['#found', '开发中发现的问题', 'TapeRelay 里的一次删除可能悄悄弄坏别的文件。我们复现了它，Spool 能防止它。'],
+      ['#agents', '为智能体准备好了', '智能体可以通过 MCP 存文件，并用 X Layer 上的 x402 自己付存储费。'],
+      ['#pricing', '一门真正的生意', '开源可自部署，也可以用托管服务，用 X Layer 上的 USDT 付款。不用信用卡，不用 AWS 账号。'],
+      ['#demo-btn', '自己试试', '用只读演示密钥打开控制台：浏览桶、预览文件、查看它们的副本。'],
+    ],
+  };
+  let ti = -1, mask, card;
+  const ui = { en: ['Back', 'Next', 'Done', 'Skip'], zh: ['上一步', '下一步', '完成', '跳过'] };
+  function endTour() { mask?.remove(); card?.remove(); mask = card = null; ti = -1; removeEventListener('keydown', keys); }
+  function keys(e) { if (e.key === 'Escape') endTour(); if (e.key === 'ArrowRight') go(ti + 1); if (e.key === 'ArrowLeft') go(ti - 1); }
+  function place() {
+    if (ti < 0) return;
+    const el = document.querySelector(STEPS[lang][ti][0]); const r = el.getBoundingClientRect(); const pad = 12;
+    Object.assign(mask.style, { top: `${r.top - pad}px`, left: `${r.left - pad}px`, width: `${r.width + pad * 2}px`, height: `${Math.min(r.height + pad * 2, innerHeight - 40)}px` });
+    const cw = card.offsetWidth, ch = card.offsetHeight;
+    let top = r.bottom + pad + 14; if (top + ch > innerHeight - 10) top = Math.max(10, r.top - pad - ch - 14);
+    if (top < 10 || r.height > innerHeight * 0.6) top = innerHeight - ch - 20;
+    const left = Math.min(innerWidth - cw - 16, Math.max(16, r.left));
+    Object.assign(card.style, { top: `${top}px`, left: `${left}px` });
+  }
+  function go(i) {
+    const steps = STEPS[lang];
+    if (i < 0) return; if (i >= steps.length) return endTour();
+    ti = i;
+    const [sel, title, body] = steps[i];
+    const el = document.querySelector(sel);
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    card.innerHTML = '';
+    const h = document.createElement('h4'); h.textContent = title;
+    const p = document.createElement('p'); p.textContent = body;
+    const foot = document.createElement('div'); foot.className = 'tour-foot';
+    const dots = document.createElement('div'); dots.className = 'dots';
+    steps.forEach((_, j) => { const d = document.createElement('i'); if (j === i) d.className = 'on'; dots.append(d); });
+    const bts = document.createElement('div'); bts.className = 'bts';
+    const mk = (label, cls, fn) => { const b = document.createElement('button'); b.className = 'btn small ' + cls; b.textContent = label; b.addEventListener('click', fn); return b; };
+    bts.append(mk(ui[lang][3], '', endTour));
+    if (i > 0) bts.append(mk(ui[lang][0], '', () => go(i - 1)));
+    bts.append(mk(i === steps.length - 1 ? ui[lang][2] : ui[lang][1], 'solid', () => go(i + 1)));
+    foot.append(dots, bts);
+    card.append(h, p, foot);
+    setTimeout(place, reduce ? 0 : 450); place();
+    card.querySelector('.solid').focus({ preventScroll: true });
+  }
+  function startTour() {
+    endTour();
+    mask = document.createElement('div'); mask.className = 'tour-mask';
+    card = document.createElement('div'); card.className = 'tour-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-live', 'polite');
+    document.body.append(mask, card);
+    addEventListener('keydown', keys);
+    go(0);
+  }
+  $('#tour-btn').addEventListener('click', startTour);
+  addEventListener('scroll', () => place(), { passive: true });
+  addEventListener('resize', () => place());
+
+  setLang(lang);
+})();
+</script>
+</body>
+</html>

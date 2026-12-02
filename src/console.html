@@ -175,6 +175,7 @@
     <div class="mark"><svg class="reel" width="26" height="26"><use href="#reel"/></svg>spool</div>
     <div class="backend" id="backend">Connecting…</div>
     <div class="spacer"></div>
+    <button class="btn" id="tour-btn-console">Tour</button>
     <button class="btn" id="connect-btn">Connect a tool</button>
     <button class="btn" id="signout-btn">Sign out</button>
   </header>
@@ -637,8 +638,61 @@
     setInterval(loadStatus, 5000);
   }
 
+  // ---------- guided tour of the console ----------
+  const TOUR = [
+    ['#buckets', 'Buckets', 'Buckets hold your files, like folders on Amazon S3. Private ones are encrypted before anything leaves the gateway.'],
+    ['#listing', 'Your files', 'Everything here was stored through the S3 API: from this page, the AWS CLI, rclone or any SDK. Click a file to see where it lives.'],
+    ['#detail', 'Copies on TapeRelay', 'Each track is one TapeRelay server. Every 1 MiB piece of the file is on every server, and each is checked by its SHA-256.'],
+    ['#safety', 'Always checked', 'The keeper sweeps every server and repairs missing pieces. The catalog itself is backed up to TapeRelay behind a signed pointer.'],
+    ['#feed', 'Activity', 'Stores, reads, deletes and repairs as they happen.'],
+    ['#connect-btn', 'Use your own tools', 'Copy ready-made settings for the AWS CLI, rclone, boto3, the JavaScript SDK or restic.'],
+  ];
+  let tourI = -1, tMask, tCard;
+  function tourEnd() { tMask?.remove(); tCard?.remove(); tMask = tCard = null; tourI = -1; }
+  function tourPlace() {
+    if (tourI < 0) return;
+    const el = document.querySelector(TOUR[tourI][0]);
+    if (!el || el.hidden) return tourGo(tourI + 1);
+    const r = el.getBoundingClientRect(), pad = 8;
+    Object.assign(tMask.style, { top: `${r.top - pad}px`, left: `${r.left - pad}px`, width: `${r.width + pad * 2}px`, height: `${Math.min(r.height + pad * 2, innerHeight - 30)}px` });
+    let top = r.bottom + 16; if (top + tCard.offsetHeight > innerHeight - 10) top = Math.max(10, r.top - tCard.offsetHeight - 16);
+    Object.assign(tCard.style, { top: `${top}px`, left: `${Math.min(innerWidth - tCard.offsetWidth - 16, Math.max(16, r.left))}px` });
+  }
+  async function tourGo(i) {
+    if (i >= TOUR.length) return tourEnd();
+    tourI = i;
+    if (TOUR[i][0] === '#detail' && $('#detail').hidden) {
+      const row = document.querySelector('tbody tr[tabindex]');
+      if (row) { row.click(); await new Promise((r) => setTimeout(r, 900)); } else return tourGo(i + 1);
+    }
+    const [, title, body] = TOUR[i];
+    tCard.replaceChildren(el('h4', { style: 'margin:0 0 6px;font-size:17px' }, title), el('p', { style: 'margin:0;color:var(--muted);font-size:14px' }, body),
+      el('div', { class: 'row', style: 'margin-top:14px' },
+        el('button', { class: 'btn small', on: { click: tourEnd } }, 'Skip'),
+        el('button', { class: 'btn small primary', on: { click: () => tourGo(i + 1) } }, i === TOUR.length - 1 ? 'Done' : `Next (${i + 1}/${TOUR.length})`)));
+    document.querySelector(TOUR[i][0])?.scrollIntoView({ block: 'nearest' });
+    requestAnimationFrame(tourPlace);
+  }
+  function tourStart() {
+    tourEnd();
+    tMask = el('div', { style: 'position:fixed;z-index:30;border-radius:10px;box-shadow:0 0 0 9999px rgba(23,32,49,.55);transition:all .45s cubic-bezier(.2,.7,.1,1);pointer-events:none' });
+    tCard = el('div', { role: 'dialog', style: 'position:fixed;z-index:31;width:min(360px,calc(100vw - 32px));background:var(--surface);border-radius:10px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,.3);transition:top .45s,left .45s' });
+    document.body.append(tMask, tCard);
+    tourGo(0);
+  }
+  addEventListener('resize', tourPlace);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') tourEnd(); });
+  $('#tour-btn-console')?.addEventListener('click', tourStart);
+
+  const params = new URLSearchParams(location.search);
   const saved = store.get('spool-creds');
-  if (saved) { try { creds = JSON.parse(saved); s3('GET', '/').then(boot, () => { $('#signin').hidden = false; }); } catch { $('#signin').hidden = false; } }
+  if (params.has('demo')) {
+    fetch('/_spool/public').then((r) => r.json()).then(async (p) => {
+      if (!p.demo) { $('#signin').hidden = false; return; }
+      try { await signIn(p.demo.accessKey, p.demo.secretKey); await boot(); setTimeout(tourStart, 1200); }
+      catch { $('#signin').hidden = false; }
+    }, () => { $('#signin').hidden = false; });
+  } else if (saved) { try { creds = JSON.parse(saved); s3('GET', '/').then(boot, () => { $('#signin').hidden = false; }); } catch { $('#signin').hidden = false; } }
   else $('#signin').hidden = false;
 })();
 </script>

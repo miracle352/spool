@@ -100,6 +100,7 @@ const spool = new Spool({
   backend, catalog, dataDir,
   credentials: new Map(cfg.keys.map((k) => [k.accessKey, k.secretKey])),
   readOnlyKeys: new Set(cfg.keys.filter((k) => k.readOnly).map((k) => k.accessKey)),
+  demoKey: (() => { const d = cfg.keys.find((k) => k.readOnly); return d ? { accessKey: d.accessKey, secretKey: d.secretKey } : null; })(),
   masterKey,
   region: cfg.region,
   baseDomain: values.domain || undefined,

@@ -19,7 +19,7 @@ export async function loadConfig(dataDir) {
     return withDemoKey({ ...cfg, file: '(SPOOL_CONFIG)', created: false });
   }
   try {
-    return { ...JSON.parse(await readFile(file, 'utf8')), file, created: false };
+    return withDemoKey({ ...JSON.parse(await readFile(file, 'utf8')), file, created: false });
   } catch (e) {
     if (e.code !== 'ENOENT') throw e;
   }
