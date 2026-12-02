@@ -1,0 +1,118 @@
+#!/usr/bin/env node
+// spool serve [--port 9000] [--data ./.spool] [--backend local|taperelay|public] [--host 0.0.0.0]
+import { parseArgs } from 'node:util';
+import { resolve, join } from 'node:path';
+import { loadConfig } from './config.js';
+import { Catalog } from './catalog.js';
+import { Spool } from './server.js';
+import { LocalBackend } from './backends/local.js';
+import { Checkpointer, restoreCatalog } from './checkpoint.js';
+import { Keeper } from './keeper.js';
+import { writeFile, stat } from 'node:fs/promises';
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    port: { type: 'string', default: process.env.SPOOL_PORT || '9000' },
+    host: { type: 'string', default: process.env.SPOOL_HOST || '0.0.0.0' },
+    data: { type: 'string', default: process.env.SPOOL_DATA || './.spool' },
+    backend: { type: 'string', default: process.env.SPOOL_BACKEND || 'local' },
+    domain: { type: 'string', default: process.env.SPOOL_DOMAIN || '' },
+    quiet: { type: 'boolean', default: false },
+    nodes: { type: 'string', default: process.env.SPOOL_DEVNODES || '3' },
+    force: { type: 'boolean', default: false },
+    'keeper-minutes': { type: 'string', default: process.env.SPOOL_KEEPER_MINUTES || '30' },
+    'checkpoint-seconds': { type: 'string', default: process.env.SPOOL_CHECKPOINT_SECONDS || '60' },
+  },
+});
+
+const cmd = positionals[0] || 'serve';
+if (cmd === 'dev') values.backend = 'devnode';
+const dataDir = resolve(values.data);
+const cfg = await loadConfig(dataDir);
+
+if (cmd === 'keys') {
+  for (const k of cfg.keys) console.log(`${k.accessKey}  ${k.secretKey}  (${k.note})`);
+  process.exit(0);
+}
+
+if (!['serve', 'dev', 'restore'].includes(cmd)) {
+  console.error(`unknown command: ${cmd}\nusage: spool serve | spool dev | spool keys | spool restore`);
+  process.exit(1);
+}
+
+let spoolDevNodes = null;
+async function makeBackend(kind) {
+  if (kind === 'local') return new LocalBackend(join(dataDir, 'store')).init();
+  if (kind === 'taperelay') {
+    const { TapeRelayBackend } = await import('./backends/taperelay.js');
+    return TapeRelayBackend.fromEnv(dataDir);
+  }
+  if (kind === 'devnode') {
+    // A local TapeRelay-compatible node plus a throwaway circuit key: the full TapeRelay code path, no tokens needed.
+    const { DevNode } = await import('./devnode.js');
+    const { TapeRelayBackend } = await import('./backends/taperelay.js');
+    const count = Math.max(1, Math.min(5, Number(values.nodes)));
+    const base = Number(process.env.SPOOL_DEVNODE_PORT || 4246);
+    const nodes = [];
+    for (let i = 1; i <= count; i++) {
+      const name = `dev${i}.spool.local:4246`;
+      const node = await new DevNode(join(dataDir, `devnode${i}`), { name }).init();
+      const { port } = await node.listen(base + i - 1);
+      nodes.push({ name, port, node });
+    }
+    spoolDevNodes = nodes;
+    return TapeRelayBackend.forDevNode({ dataDir, nodes });
+  }
+  throw new Error(`unknown backend ${kind}`);
+}
+
+const backend = await makeBackend(values.backend);
+const masterKey = Buffer.from(cfg.masterKey, 'base64');
+
+if (cmd === 'restore') {
+  const target = join(dataDir, 'catalog.json');
+  const exists = await stat(target).then(() => true, () => false);
+  if (exists && !values.force) { console.error(`${target} already exists. Use --force to overwrite it.`); process.exit(1); }
+  const { ref, json } = await restoreCatalog({ backend, masterKey });
+  await writeFile(target, json);
+  const snap = JSON.parse(json);
+  const n = Object.values(snap.buckets || {}).reduce((a, b) => a + Object.keys(b.objects || {}).length, 0);
+  console.log(`Restored the catalog from checkpoint ${ref.slice(0, 16)}…: ${Object.keys(snap.buckets || {}).length} buckets, ${n} objects. Start the gateway with \`spool serve\`.`);
+  process.exit(0);
+}
+
+const catalog = await new Catalog(join(dataDir, 'catalog.json')).load();
+const spool = new Spool({
+  backend, catalog, dataDir,
+  credentials: new Map(cfg.keys.map((k) => [k.accessKey, k.secretKey])),
+  masterKey,
+  region: cfg.region,
+  baseDomain: values.domain || undefined,
+  log: values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a),
+});
+spool.checkpoints = await new Checkpointer({
+  catalog, backend, masterKey, dataDir, intervalMs: Number(values['checkpoint-seconds']) * 1000,
+  log: values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a),
+}).init();
+spool.keeper = new Keeper({
+  catalog, backend, checkpoints: spool.checkpoints, intervalMs: Number(values['keeper-minutes']) * 60_000,
+  log: values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a), note: (t, d) => spool.note(t, d),
+}).start();
+const addr = await spool.listen(Number(values.port), values.host);
+const k = cfg.keys[0];
+console.log(`
+  Spool is listening on http://${values.host === '0.0.0.0' ? 'localhost' : values.host}:${addr.port}
+  backend: ${JSON.stringify(backend.describe())}
+
+  AWS_ACCESS_KEY_ID=${k.accessKey}
+  AWS_SECRET_ACCESS_KEY=${cfg.created ? k.secretKey : '(run `spool keys` to show)'}
+  AWS_ENDPOINT_URL=http://localhost:${addr.port}
+`);
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, async () => {
+    await catalog.save();
+    await spool.checkpoints.maybeRun().catch(() => {});
+    process.exit(0);
+  });
+}

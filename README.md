@@ -1,0 +1,115 @@
+# Spool
+
+**Any app that speaks S3 can store its files on TapeRelay, on X Layer, by changing one URL.**
+
+The AWS CLI, rclone, restic, Cyberduck, boto3, the AWS SDKs for JavaScript, Go and Java, Nextcloud, Mastodon,
+Strapi and countless backups all speak Amazon S3. Point one at Spool and its files are stored as TapeRelay files on
+X Layer: chunked, SHA-256 addressed, copied to several independent operators and verified on every read. The app
+doesn't need to know TapeOut exists.
+
+```bash
+export AWS_ENDPOINT_URL=http://localhost:9000   # Spool instead of AWS
+aws s3 mb s3://backups
+aws s3 sync ./photos s3://backups/photos         # now on TapeRelay
+```
+
+Built for the X Layer TapeOut Accelerate hackathon (OKX Build X Series).
+
+## Why
+
+TapeRelay launched in November 2026 and lifted TapeOut's file limit from 8.4 MB to about 1 PiB, with storage paid
+in $BEM. Using it today means learning a new client library, circuits, developer keys, manifests, claims, replicas
+and pointers. Decentralized storage networks like Storj reached developers through S3 compatibility, and Filebase built a business
+on exactly that layer: developers already have the tools, the SDKs and the habits.
+
+Spool gives TapeRelay that front door, and fixes the sharp edges an S3 user would otherwise fall into.
+
+## What Spool handles for you
+
+| TapeRelay behaviour | What a normal app would do | What Spool does |
+|---|---|---|
+| Public uploads can be read by anyone who has the hash | Assume buckets are private | Private buckets are encrypted (AES-256-GCM) before anything leaves the gateway. Ciphertext segments line up with TapeRelay's 1 MiB chunks, so byte-range reads stay cheap |
+| Identical chunks are stored once per circuit, and `remove()` releases every chunk not listed in `keep` | Delete one file and silently break others that share content | Reference-counts every stored piece. A piece is released only when no object uses it ([reproduction](test/footgun-dedup-delete.mjs)) |
+| Nodes don't copy data to each other; checking and repairing copies is left to the app | Never check | The keeper sweeps every server, re-claims or re-uploads missing pieces, and shows copy health per object |
+| Files must be at least 1 byte | Upload an empty file and fail | Empty objects are kept in the catalog without a TapeRelay file |
+| The app must remember every manifest hash | Keep a database | The catalog is encrypted, stored on TapeRelay, and pointed to by a signed `spool-catalog` pointer on your circuit. `spool restore` rebuilds a gateway from `config.json` alone |
+| TapeRelay has no testnet | Spend real OKB to try anything | `spool dev` runs local TapeRelay-compatible nodes, so the official client libraries work end to end for free |
+
+## Quick start
+
+Requires Node.js 22 or newer.
+
+### Try it locally, no tokens needed
+
+```bash
+git clone <this repo> spool && cd spool && npm install
+node src/cli.js dev            # Spool + 3 local TapeRelay devnodes
+```
+
+It prints an endpoint and keys. Open `http://localhost:9000/console` to browse buckets, upload files, watch copies
+and stream video straight out of TapeRelay. Or use any S3 tool with the printed `AWS_*` variables.
+
+### On X Layer mainnet
+
+1. In the [TapeRelay console](https://www.taperelay.com/console/), open a circuit on X Layer (one-click setup,
+   0.08 OKB plus a fraction of a cent of gas).
+2. Create a developer key with the **objects**, **release** and **pointers** scopes.
+3. Run Spool with it:
+
+```bash
+TAPERELAY_KEY=trk1_... node src/cli.js serve --backend taperelay
+```
+
+Keep `.spool/config.json` safe: it holds your S3 keys and the master key that encrypts private buckets.
+With it and your developer key, `node src/cli.js restore --backend taperelay` brings everything back on a new
+machine.
+
+## How it works
+
+```
+ S3 client ──SigV4──▶ Spool gateway ──────────────▶ TapeRelay servers (X Layer)
+ (aws, rclone,        ├ S3 API: buckets, objects,     relay1  relay2  relay3 ...
+  boto3, SDKs)        │  multipart, ranges, presign    each holds every piece,
+                      ├ seal: AES-256-GCM per 1 MiB    claimed by your circuit
+                      ├ catalog: key → manifest hash
+                      │  + reference counts            signed pointer
+                      ├ keeper: check + repair copies  "spool-catalog" ──▶ encrypted
+                      └ checkpoints ───────────────────────────────────────▶ catalog copy
+```
+
+- **S3 API**: SigV4 header and presigned auth (and SigV2 for older tools), streaming `aws-chunked` uploads with
+  chunk signatures and trailing checksums, CRC32/SHA-256/MD5 checks, ranges, conditional reads, multipart uploads,
+  server-side copy (zero-copy within the same encryption mode), ListObjects v1/v2, batch delete.
+- **TapeRelay**: uses `@taperelay/client` and `@tapestore/client` (pinned to `0.1.0-test.132`). Every object is a
+  TapeRelay public file (of ciphertext, for private buckets) stored on all servers in your developer key.
+- **Console**: a single page served by the gateway at `/console`. It signs its own S3 requests in the browser with
+  your keys, so it uses exactly the API your tools use.
+
+## Compatibility, tested
+
+`test/compat_boto3.py` runs 20 checks with the real AWS SDK for Python: buckets, metadata, empty objects, objects
+across chunk and segment boundaries, private and public buckets, ranges and 416s, list v1/v2 pagination with
+delimiters, unicode keys, copy, cross-mode copy, safe delete of deduplicated content, multipart, abort, managed
+transfers, presigned GET/PUT, bad signatures, batch delete. All pass against the local store, one devnode and three
+devnodes. The AWS CLI's `mb`, `sync` (both directions, re-sync is a no-op), `cp` of a 30 MB file (multipart),
+`mv`, `rm --recursive` and `rb` pass too.
+
+```bash
+node src/cli.js dev --port 9000 &
+python3 test/compat_boto3.py http://localhost:9000 <access key> <secret key>
+```
+
+## Limits
+
+- TapeRelay is in its test period (client 0.x). Spool pins the client version and keeps all TapeRelay calls in one
+  backend file.
+- The five official TapeRelay servers are all run by the TapeOut team; third-party operators aren't open yet.
+- Official servers keep unreferenced objects for 30 days and paid storage packages have fixed terms. Spool keeps
+  pieces claimed, but a lapsed package still needs renewing in the TapeRelay console.
+- Not supported yet: versioning, object lock, ACLs beyond private/public, lifecycle rules, website hosting.
+- A hosted gateway holds your developer key. It can't move funds and you can revoke it any time; running
+  `spool` yourself keeps it on your own machine.
+
+## License
+
+MIT

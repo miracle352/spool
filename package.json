@@ -1,0 +1,30 @@
+{
+  "name": "spool-s3",
+  "version": "0.1.0",
+  "description": "S3-compatible gateway for TapeRelay on X Layer. Point any S3 tool at Spool and your files live on TapeOut.",
+  "type": "module",
+  "bin": {
+    "spool": "src/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/cli.js serve",
+    "dev": "node src/cli.js dev",
+    "footgun": "node test/footgun-dedup-delete.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@taperelay/client": "0.1.0-test.132",
+    "@tapestore/client": "0.1.0-test.132"
+  },
+  "keywords": [
+    "s3",
+    "taperelay",
+    "tapeout",
+    "x layer",
+    "storage",
+    "okx"
+  ]
+}

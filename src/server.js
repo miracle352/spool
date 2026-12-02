@@ -1,0 +1,676 @@
+// Spool: an S3-compatible gateway in front of TapeRelay (or a local store with the same model).
+import { createServer } from 'node:http';
+import { randomBytes, createHash } from 'node:crypto';
+import { mkdir, writeFile, rm, open } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { verifyRequest, AuthError } from './sigv4.js';
+import { decodeBody, checkDigests, readSmallBody, BodyError } from './body.js';
+import { doc, el, blocks, text, isoDate, httpDate } from './xml.js';
+import { seal, unseal, cipherRange } from './sealed.js';
+
+const BUCKET_RE = /^(?!\d+\.\d+\.\d+\.\d+$)(?!xn--)[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+const PASSTHROUGH_HEADERS = ['cache-control', 'content-disposition', 'content-encoding', 'content-language', 'expires'];
+const KEEPALIVE_MS = 10_000;
+
+export class S3Error extends Error {
+  constructor(code, message, status = 400, extra = {}) { super(message); this.code = code; this.status = status; this.extra = extra; }
+}
+
+const notFoundBucket = (b) => new S3Error('NoSuchBucket', 'The specified bucket does not exist', 404, { BucketName: b });
+const notFoundKey = (k) => new S3Error('NoSuchKey', 'The specified key does not exist.', 404, { Key: k });
+
+function metaFrom(headers) {
+  const meta = {};
+  for (const [k, v] of Object.entries(headers)) if (k.startsWith('x-amz-meta-')) meta[k] = Array.isArray(v) ? v.join(',') : v;
+  const extra = {};
+  for (const h of PASSTHROUGH_HEADERS) if (headers[h] !== undefined && !(h === 'content-encoding' && /aws-chunked/.test(headers[h]))) extra[h] = headers[h];
+  if (extra['content-encoding']) extra['content-encoding'] = extra['content-encoding'].split(',').map((s) => s.trim()).filter((s) => s && s !== 'aws-chunked').join(',');
+  if (!extra['content-encoding']) delete extra['content-encoding'];
+  return { meta, extra };
+}
+
+function parseRange(header, size) {
+  if (!header) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m) return null; // multiple or malformed ranges: S3 serves the whole object
+  let start, end;
+  if (m[1] === '' && m[2] === '') return null;
+  if (m[1] === '') { const n = Number(m[2]); if (n === 0) return 'invalid'; start = Math.max(0, size - n); end = size; }
+  else { start = Number(m[1]); end = m[2] === '' ? size : Math.min(size, Number(m[2]) + 1); }
+  if (start >= size || start >= end) return 'invalid';
+  return { start, end };
+}
+
+export class Spool {
+  /**
+   * opts: { backend, catalog, credentials: Map(accessKey -> secret), masterKey: Buffer, dataDir, region, baseDomain, log }
+   */
+  constructor(opts) {
+    Object.assign(this, opts);
+    this.region ??= 'us-east-1';
+    this.log ??= () => {};
+    this.inflight = 0;
+    this.gcQueue = new Set();
+    this.events = []; // recent activity for the console
+    this.started = Date.now();
+  }
+
+  // ---------- garbage collection (safe releases) ----------
+  scheduleRelease(hashes) {
+    for (const h of hashes) this.gcQueue.add(h);
+    this.runGc();
+  }
+
+  // Writers and the garbage collector never overlap: a write that dedups against a chunk must not race its release.
+  async beginWrite() {
+    while (this.gcPromise) await this.gcPromise;
+    this.inflight++;
+  }
+
+  endWrite() {
+    this.inflight--;
+    this.runGc();
+  }
+
+  runGc() {
+    if (this.gcPromise || this.inflight > 0 || !this.gcQueue.size) return this.gcPromise;
+    this.gcPromise = this.gcOnce().finally(() => { this.gcPromise = null; if (this.gcQueue.size) this.runGc(); });
+    return this.gcPromise;
+  }
+
+  async gcOnce() {
+    try {
+      const batch = [...this.gcQueue].filter((h) => !this.catalog.isReferenced(h));
+      this.gcQueue.clear();
+      if (batch.length) {
+        await this.backend.release(batch);
+        this.note('release', { objects: batch.length });
+      }
+    } catch (e) {
+      this.log('gc error', e);
+    }
+  }
+
+  note(type, data) {
+    this.events.push({ t: Date.now(), type, ...data });
+    if (this.events.length > 200) this.events.shift();
+  }
+
+  // ---------- storage helpers ----------
+  isSealed(bucket) { return this.catalog.bucket(bucket)?.policy !== 'public'; }
+
+  /** Must be called between beginWrite() and endWrite(). */
+  async store(bucket, key, source, contentType) {
+    if (this.isSealed(bucket)) {
+      const { stream, meta } = seal(this.masterKey, source);
+      const r = await this.backend.put(stream, { name: '', contentType: 'application/octet-stream' });
+      return { ...r, sealed: meta };
+    }
+    const r = await this.backend.put(source, { name: key.split('/').pop(), contentType });
+    return { ...r, sealed: null };
+  }
+
+  /** Yields plaintext bytes [start, end) of an entry. */
+  async *readEntry(entry, start, end) {
+    if (entry.size === 0 || start >= end) return;
+    if (entry.sealed) {
+      const { cStart, cEnd } = cipherRange(entry.size, start, end);
+      yield* unseal(this.masterKey, entry.sealed, entry.size, this.backend.read(entry.ref, { start: cStart, end: cEnd }), start, end);
+    } else {
+      yield* this.backend.read(entry.ref, { start, end });
+    }
+  }
+
+  // ---------- HTTP ----------
+  listen(port, host = '0.0.0.0') {
+    this.server = createServer((req, res) => this.handle(req, res));
+    this.server.requestTimeout = 0;
+    this.server.headersTimeout = 60_000;
+    return new Promise((resolve) => this.server.listen(port, host, () => resolve(this.server.address())));
+  }
+
+  close() { return new Promise((r) => this.server?.close(r)); }
+
+  async handle(req, res) {
+    const requestId = randomBytes(8).toString('hex').toUpperCase();
+    res.setHeader('x-amz-request-id', requestId);
+    res.setHeader('x-amz-id-2', requestId);
+    res.setHeader('Server', 'Spool');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Expose-Headers', 'ETag, x-amz-request-id, x-amz-version-id, Content-Range, x-amz-checksum-crc32');
+    const t0 = Date.now();
+    const url = req.url || '/';
+    const qi = url.indexOf('?');
+    const rawPath = qi < 0 ? url : url.slice(0, qi);
+    const rawQuery = qi < 0 ? '' : url.slice(qi + 1);
+    let bucket = '', key = '';
+    try {
+      if (req.method === 'OPTIONS') return this.preflight(req, res);
+      if (req.method === 'GET' && (rawPath === '/console' || rawPath === '/console/')) return await this.consolePage(res);
+      if (rawPath.startsWith('/_spool/')) return await this.api(req, res, rawPath, rawQuery);
+      let vhost;
+      ({ bucket, key, vhost } = this.route(req, rawPath));
+      const bucketPrefix = vhost ? '/' + bucket : '';
+      const auth = verifyRequest({ method: req.method, rawPath, rawQuery, headers: req.headers, bucketPrefix },
+        (ak) => this.credentials.get(ak) ?? null);
+      const query = new URLSearchParams(rawQuery);
+      await this.dispatch(req, res, { bucket, key, query, auth });
+    } catch (e) {
+      this.sendError(res, e, bucket, key, requestId, req);
+    } finally {
+      this.log(`${req.method} ${rawPath}${rawQuery ? '?' + rawQuery.split('&').filter((p) => !p.startsWith('X-Amz-')).join('&') : ''} -> ${res.statusCode} ${Date.now() - t0}ms`);
+    }
+  }
+
+  route(req, rawPath) {
+    const decode = (s) => { try { return decodeURIComponent(s); } catch { throw new S3Error('InvalidURI', 'Couldn\'t parse the specified URI.'); } };
+    const host = (req.headers.host || '').split(':')[0].toLowerCase();
+    if (this.baseDomain && host.endsWith('.' + this.baseDomain)) {
+      return { bucket: host.slice(0, -(this.baseDomain.length + 1)), key: decode(rawPath.slice(1)), vhost: true };
+    }
+    const path = rawPath.slice(1);
+    const i = path.indexOf('/');
+    if (i < 0) return { bucket: decode(path), key: '' };
+    return { bucket: decode(path.slice(0, i)), key: decode(path.slice(i + 1)) };
+  }
+
+  preflight(req, res) {
+    res.writeHead(200, {
+      'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, HEAD',
+      'Access-Control-Allow-Headers': req.headers['access-control-request-headers'] || '*',
+      'Access-Control-Max-Age': '3600',
+    });
+    res.end();
+  }
+
+  sendXml(res, status, body, headers = {}) {
+    const buf = Buffer.from(body);
+    res.writeHead(status, { 'Content-Type': 'application/xml', 'Content-Length': buf.length, ...headers });
+    res.end(buf);
+  }
+
+  sendError(res, e, bucket, key, requestId, req) {
+    const known = e instanceof S3Error || e instanceof AuthError || e instanceof BodyError;
+    if (!known) this.log('internal error', e);
+    const status = known ? e.status : 500;
+    const code = known ? e.code : 'InternalError';
+    const message = known ? e.message : 'We encountered an internal error. Please try again.';
+    if (res.headersSent) { res.destroy(e); return; }
+    if (req?.method === 'HEAD') { res.writeHead(status, { 'x-amz-error-code': code }); res.end(); return; }
+    const extra = Object.entries(e.extra || {}).map(([k, v]) => el(k, v));
+    this.sendXml(res, status, doc('Error', [el('Code', code), el('Message', message), ...extra,
+      el('Resource', '/' + [bucket, key].filter(Boolean).join('/')), el('RequestId', requestId)], null));
+    // Drain an unread request body so the connection can be reused.
+    req?.resume?.();
+  }
+
+  needBucket(bucket) {
+    const b = this.catalog.bucket(bucket);
+    if (!b) throw notFoundBucket(bucket);
+    return b;
+  }
+
+  async dispatch(req, res, ctx) {
+    const { bucket, key, query } = ctx;
+    const m = req.method;
+    if (!bucket) {
+      if (m === 'GET') return this.listBuckets(res);
+      throw new S3Error('MethodNotAllowed', 'The specified method is not allowed against this resource.', 405);
+    }
+    if (!key) {
+      if (m === 'PUT') return this.createBucket(req, res, ctx);
+      if (m === 'HEAD') { this.needBucket(bucket); res.writeHead(200, { 'x-amz-bucket-region': this.region }); return res.end(); }
+      if (m === 'DELETE') return this.deleteBucket(res, ctx);
+      if (m === 'POST' && query.has('delete')) return this.deleteObjects(req, res, ctx);
+      if (m === 'GET') return this.bucketGet(res, ctx);
+      throw new S3Error('MethodNotAllowed', 'The specified method is not allowed against this resource.', 405);
+    }
+    if (m === 'PUT' && query.has('partNumber') && query.has('uploadId')) return this.uploadPart(req, res, ctx);
+    if (m === 'PUT' && req.headers['x-amz-copy-source']) return this.copyObject(req, res, ctx);
+    if (m === 'PUT') return this.putObject(req, res, ctx);
+    if (m === 'POST' && query.has('uploads')) return this.createMultipart(req, res, ctx);
+    if (m === 'POST' && query.has('uploadId')) return this.completeMultipart(req, res, ctx);
+    if (m === 'DELETE' && query.has('uploadId')) return this.abortMultipart(res, ctx);
+    if (m === 'GET' && query.has('uploadId')) return this.listParts(res, ctx);
+    if (m === 'GET' || m === 'HEAD') {
+      if (query.has('tagging')) return this.sendXml(res, 200, doc('Tagging', [el('TagSet', [])]));
+      if (query.has('acl')) return this.sendXml(res, 200, this.aclXml());
+      return this.getObject(req, res, ctx);
+    }
+    if (m === 'DELETE') return this.deleteObject(res, ctx);
+    throw new S3Error('NotImplemented', 'A header or query you provided implies functionality that is not implemented.', 501);
+  }
+
+  // ---------- buckets ----------
+  listBuckets(res) {
+    const buckets = [...this.catalog.buckets.entries()].sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([name, b]) => el('Bucket', [el('Name', name), el('CreationDate', isoDate(b.created))]));
+    this.sendXml(res, 200, doc('ListAllMyBucketsResult', [this.ownerXml(), el('Buckets', buckets)]));
+  }
+
+  ownerXml() { return el('Owner', [el('ID', 'spool'), el('DisplayName', 'spool')]); }
+
+  aclXml() {
+    return doc('AccessControlPolicy', [this.ownerXml(), el('AccessControlList', [
+      `<Grant><Grantee xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="CanonicalUser"><ID>spool</ID><DisplayName>spool</DisplayName></Grantee><Permission>FULL_CONTROL</Permission></Grant>`])]);
+  }
+
+  async createBucket(req, res, { bucket }) {
+    await readSmallBody(req, null, 64 * 1024).catch(() => {});
+    if (!BUCKET_RE.test(bucket) || bucket.includes('..')) throw new S3Error('InvalidBucketName', 'The specified bucket is not valid.');
+    const acl = req.headers['x-amz-acl'] || '';
+    const policy = /public-read/.test(acl) || req.headers['x-spool-public'] === 'true' ? 'public' : 'private';
+    if (!this.catalog.createBucket(bucket, policy)) {
+      throw new S3Error('BucketAlreadyOwnedByYou', 'Your previous request to create the named bucket succeeded and you already own it.', 409);
+    }
+    this.note('create-bucket', { bucket, policy });
+    res.writeHead(200, { Location: '/' + bucket });
+    res.end();
+  }
+
+  deleteBucket(res, { bucket }) {
+    const b = this.needBucket(bucket);
+    if (b.objects.size) throw new S3Error('BucketNotEmpty', 'The bucket you tried to delete is not empty', 409);
+    this.catalog.deleteBucket(bucket);
+    this.note('delete-bucket', { bucket });
+    res.writeHead(204); res.end();
+  }
+
+  bucketGet(res, ctx) {
+    const { bucket, query } = ctx;
+    const b = this.needBucket(bucket);
+    if (query.has('location')) {
+      const region = this.region === 'us-east-1' ? '' : this.region;
+      return this.sendXml(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<LocationConstraint xmlns="http://s3.amazonaws.com/doc/2006-03-01/">${region}</LocationConstraint>`);
+    }
+    if (query.has('versioning')) return this.sendXml(res, 200, doc('VersioningConfiguration', []));
+    if (query.has('acl')) return this.sendXml(res, 200, this.aclXml());
+    if (query.has('uploads')) return this.listUploads(res, ctx);
+    if (query.has('policy')) throw new S3Error('NoSuchBucketPolicy', 'The bucket policy does not exist', 404);
+    if (query.has('cors')) throw new S3Error('NoSuchCORSConfiguration', 'The CORS configuration does not exist', 404);
+    if (query.has('lifecycle')) throw new S3Error('NoSuchLifecycleConfiguration', 'The lifecycle configuration does not exist', 404);
+    if (query.has('tagging')) throw new S3Error('NoSuchTagSet', 'The TagSet does not exist', 404);
+    if (query.has('object-lock')) throw new S3Error('ObjectLockConfigurationNotFoundError', 'Object Lock configuration does not exist for this bucket', 404);
+    if (query.has('encryption')) {
+      return this.sendXml(res, 200, doc('ServerSideEncryptionConfiguration', [el('Rule', [el('ApplyServerSideEncryptionByDefault', [el('SSEAlgorithm', 'AES256')])])]));
+    }
+    if (query.has('website') || query.has('replication') || query.has('logging') || query.has('notification') || query.has('requestPayment') || query.has('accelerate')) {
+      return this.sendXml(res, 200, doc(query.has('logging') ? 'BucketLoggingStatus' : query.has('notification') ? 'NotificationConfiguration' : query.has('requestPayment') ? 'RequestPaymentConfiguration' : query.has('accelerate') ? 'AccelerateConfiguration' : 'Configuration', query.has('requestPayment') ? [el('Payer', 'BucketOwner')] : []));
+    }
+    if (query.has('versions')) return this.listObjects(res, ctx, b, 'versions');
+    return this.listObjects(res, ctx, b, query.get('list-type') === '2' ? 2 : 1);
+  }
+
+  listObjects(res, { bucket, query }, b, version) {
+    const urlEnc = query.get('encoding-type') === 'url';
+    const enc = (s) => (urlEnc ? encodeURIComponent(s).replace(/%2F/g, '/') : s);
+    const prefix = query.get('prefix') || '';
+    const delimiter = query.get('delimiter') || '';
+    const maxKeys = Math.max(0, Math.min(1000, parseInt(query.get('max-keys') ?? '1000', 10) || 0));
+    let startAfter = '';
+    if (version === 2) {
+      const token = query.get('continuation-token');
+      startAfter = token ? Buffer.from(token, 'base64url').toString('utf8') : (query.get('start-after') || '');
+    } else if (version === 'versions') {
+      startAfter = query.get('key-marker') || '';
+    } else {
+      startAfter = query.get('marker') || '';
+    }
+    const r = maxKeys === 0 ? { contents: [], prefixes: [], truncated: false, next: '' } : this.catalog.list(bucket, { prefix, delimiter, startAfter, maxKeys });
+    const objXml = (k, e, tag = 'Contents', extra = []) => el(tag, [el('Key', enc(k)), ...extra, el('LastModified', isoDate(e.mtime)), el('ETag', `"${e.etag}"`),
+      el('Size', e.size), el('StorageClass', 'STANDARD'), ...(version === 2 && query.get('fetch-owner') !== 'true' ? [] : [this.ownerXml()])]);
+    const common = r.prefixes.map((p) => el('CommonPrefixes', [el('Prefix', enc(p))]));
+    const head = [el('Name', bucket), el('Prefix', enc(prefix)), ...(delimiter ? [el('Delimiter', enc(delimiter))] : []), el('MaxKeys', maxKeys)];
+    if (urlEnc) head.push(el('EncodingType', 'url'));
+    if (version === 2) {
+      const body = [...head, el('KeyCount', r.contents.length + r.prefixes.length), el('IsTruncated', r.truncated)];
+      if (query.get('continuation-token')) body.push(el('ContinuationToken', query.get('continuation-token')));
+      if (query.get('start-after')) body.push(el('StartAfter', enc(query.get('start-after'))));
+      if (r.truncated) body.push(el('NextContinuationToken', Buffer.from(r.next).toString('base64url')));
+      return this.sendXml(res, 200, doc('ListBucketResult', [...body, ...r.contents.map(([k, e]) => objXml(k, e)), ...common]));
+    }
+    if (version === 'versions') {
+      const body = [...head, el('KeyMarker', startAfter), el('VersionIdMarker', ''), el('IsTruncated', r.truncated)];
+      if (r.truncated) body.push(el('NextKeyMarker', enc(r.next)), el('NextVersionIdMarker', 'null'));
+      const vers = r.contents.map(([k, e]) => objXml(k, e, 'Version', [el('VersionId', 'null'), el('IsLatest', true)]));
+      return this.sendXml(res, 200, doc('ListVersionsResult', [...body, ...vers, ...common]));
+    }
+    const body = [...head, el('Marker', enc(startAfter)), el('IsTruncated', r.truncated)];
+    if (r.truncated && delimiter) body.push(el('NextMarker', enc(r.next)));
+    return this.sendXml(res, 200, doc('ListBucketResult', [...body, ...r.contents.map(([k, e]) => objXml(k, e)), ...common]));
+  }
+
+  // ---------- objects ----------
+  async putObject(req, res, { bucket, key, auth }) {
+    this.needBucket(bucket);
+    if (Buffer.byteLength(key) > 1024) throw new S3Error('KeyTooLongError', 'Your key is too long');
+    const contentType = req.headers['content-type'] || 'binary/octet-stream';
+    const body = decodeBody(req, auth);
+    await this.beginWrite();
+    let entry, digest, stored;
+    try {
+      stored = await this.store(bucket, key, body, contentType);
+      digest = body.result();
+      try {
+        checkDigests(digest, req, auth.payloadHash);
+      } catch (e) {
+        this.scheduleRelease(stored.objects);
+        throw e;
+      }
+      const { meta, extra } = metaFrom(req.headers);
+      entry = {
+        ref: stored.ref, objects: stored.objects, size: digest.size, etag: digest.md5hex, contentType,
+        mtime: Date.now(), meta, extra, sealed: stored.sealed, crc32: digest.crc32,
+      };
+      this.scheduleRelease(this.catalog.putEntry(bucket, key, entry));
+    } finally {
+      this.endWrite();
+    }
+    this.note('put', { bucket, key, size: digest.size, ref: stored.ref, sealed: !!stored.sealed });
+    const headers = { ETag: `"${entry.etag}"` };
+    if (req.headers['x-amz-checksum-crc32'] || digest.trailers['x-amz-checksum-crc32']) headers['x-amz-checksum-crc32'] = digest.crc32;
+    if (stored.sealed) headers['x-amz-server-side-encryption'] = 'AES256';
+    res.writeHead(200, headers);
+    res.end();
+  }
+
+  objectHeaders(entry) {
+    const h = {
+      'Content-Type': entry.contentType, ETag: `"${entry.etag}"`, 'Last-Modified': httpDate(entry.mtime),
+      'Accept-Ranges': 'bytes', 'x-spool-ref': entry.ref, ...entry.meta,
+    };
+    for (const [k, v] of Object.entries(entry.extra || {})) h[k] = v;
+    if (entry.sealed) h['x-amz-server-side-encryption'] = 'AES256';
+    return h;
+  }
+
+  async getObject(req, res, { bucket, key, query }) {
+    const b = this.needBucket(bucket);
+    const entry = b.objects.get(key);
+    if (!entry) throw notFoundKey(key);
+    const headers = this.objectHeaders(entry);
+    const wantChecksum = req.headers['x-amz-checksum-mode'] === 'ENABLED' && entry.crc32;
+    for (const [q, h] of [['response-content-type', 'Content-Type'], ['response-content-disposition', 'content-disposition'],
+      ['response-cache-control', 'cache-control'], ['response-content-encoding', 'content-encoding'],
+      ['response-content-language', 'content-language'], ['response-expires', 'expires']]) {
+      if (query.has(q)) headers[h] = query.get(q);
+    }
+    // Conditional requests.
+    const inm = req.headers['if-none-match'];
+    const im = req.headers['if-match'];
+    if (im && im !== '*' && !im.split(',').map((s) => s.trim().replace(/"/g, '')).includes(entry.etag)) {
+      throw new S3Error('PreconditionFailed', 'At least one of the pre-conditions you specified did not hold', 412);
+    }
+    if (inm && (inm === '*' || inm.split(',').map((s) => s.trim().replace(/"/g, '')).includes(entry.etag))) {
+      res.writeHead(304, { ETag: headers.ETag, 'Last-Modified': headers['Last-Modified'] }); return res.end();
+    }
+    const ims = req.headers['if-modified-since'];
+    if (!inm && ims && Date.parse(ims) >= Math.floor(entry.mtime / 1000) * 1000) {
+      res.writeHead(304, { ETag: headers.ETag, 'Last-Modified': headers['Last-Modified'] }); return res.end();
+    }
+    let range = null;
+    if (query.has('partNumber')) {
+      if (query.get('partNumber') !== '1') throw new S3Error('InvalidPartNumber', 'The requested partnumber is not satisfiable', 416);
+    } else {
+      range = parseRange(req.headers.range, entry.size);
+    }
+    if (range === 'invalid') {
+      throw new S3Error('InvalidRange', 'The requested range is not satisfiable', 416, { RangeRequested: req.headers.range, ActualObjectSize: entry.size });
+    }
+    const start = range ? range.start : 0;
+    const end = range ? range.end : entry.size;
+    headers['Content-Length'] = end - start;
+    if (range) headers['Content-Range'] = `bytes ${start}-${end - 1}/${entry.size}`;
+    else if (wantChecksum) headers['x-amz-checksum-crc32'] = entry.crc32; // full-object checksums only make sense for full reads
+    res.writeHead(range ? 206 : 200, headers);
+    if (req.method === 'HEAD') return res.end();
+    this.note('get', { bucket, key, bytes: end - start });
+    for await (const chunk of this.readEntry(entry, start, end)) {
+      if (!res.write(chunk)) await new Promise((r) => res.once('drain', r));
+    }
+    res.end();
+  }
+
+  deleteObject(res, { bucket, key }) {
+    this.needBucket(bucket);
+    const r = this.catalog.removeEntry(bucket, key);
+    if (r) { this.scheduleRelease(r.freed); this.note('delete', { bucket, key, freed: r.freed.length, kept: r.entry.objects.length - r.freed.length }); }
+    res.writeHead(204); res.end();
+  }
+
+  async deleteObjects(req, res, { bucket, auth }) {
+    this.needBucket(bucket);
+    const xml = (await readSmallBody(req, auth, 2 << 20)).toString('utf8');
+    const quiet = text(xml, 'Quiet') === 'true';
+    const out = [];
+    let freedTotal = 0;
+    for (const obj of blocks(xml, 'Object')) {
+      const k = text(obj, 'Key');
+      if (k === undefined) continue;
+      const r = this.catalog.removeEntry(bucket, k);
+      if (r) { this.scheduleRelease(r.freed); freedTotal += r.freed.length; }
+      if (!quiet) out.push(el('Deleted', [el('Key', k)]));
+    }
+    this.note('delete', { bucket, count: blocks(xml, 'Object').length, freed: freedTotal });
+    this.sendXml(res, 200, doc('DeleteResult', out));
+  }
+
+  async copyObject(req, res, { bucket, key, auth }) {
+    this.needBucket(bucket);
+    await readSmallBody(req, auth, 64 * 1024);
+    let src = req.headers['x-amz-copy-source'];
+    src = decodeURIComponent(src.split('?')[0]).replace(/^\//, '');
+    const i = src.indexOf('/');
+    const sb = src.slice(0, i), sk = src.slice(i + 1);
+    const srcBucket = this.catalog.bucket(sb);
+    if (!srcBucket) throw notFoundBucket(sb);
+    const srcEntry = srcBucket.objects.get(sk);
+    if (!srcEntry) throw notFoundKey(sk);
+    const replace = (req.headers['x-amz-metadata-directive'] || 'COPY').toUpperCase() === 'REPLACE';
+    if (!replace && sb === bucket && sk === key) {
+      throw new S3Error('InvalidRequest', 'This copy request is illegal because it is trying to copy an object to itself without changing the object\'s metadata, storage class, website redirect location or encryption attributes.');
+    }
+    const { meta, extra } = replace ? metaFrom(req.headers) : { meta: srcEntry.meta, extra: srcEntry.extra };
+    const contentType = replace ? (req.headers['content-type'] || srcEntry.contentType) : srcEntry.contentType;
+    let entry;
+    await this.beginWrite();
+    try {
+    if (!!srcEntry.sealed === this.isSealed(bucket)) {
+      // Zero-copy: the new key points at the same stored objects; refcounts keep both safe.
+      entry = { ...srcEntry, meta, extra, contentType, mtime: Date.now() };
+      this.note('copy', { bucket, key, from: `${sb}/${sk}`, zeroCopy: true });
+    } else {
+      const stored = await this.store(bucket, key, this.readEntry(srcEntry, 0, srcEntry.size), contentType);
+      entry = { ...srcEntry, ref: stored.ref, objects: stored.objects, sealed: stored.sealed, meta, extra, contentType, mtime: Date.now() };
+      this.note('copy', { bucket, key, from: `${sb}/${sk}`, zeroCopy: false });
+    }
+    this.scheduleRelease(this.catalog.putEntry(bucket, key, entry));
+    } finally {
+      this.endWrite();
+    }
+    this.sendXml(res, 200, doc('CopyObjectResult', [el('LastModified', isoDate(entry.mtime)), el('ETag', `"${entry.etag}"`)]));
+  }
+
+  // ---------- multipart ----------
+  uploadDir(id) { return join(this.dataDir, 'uploads', id); }
+
+  needUpload(id, bucket, key) {
+    const u = this.catalog.uploads.get(id);
+    if (!u || u.bucket !== bucket || u.key !== key) throw new S3Error('NoSuchUpload', 'The specified upload does not exist. The upload ID may be invalid, or the upload may have been aborted or completed.', 404, { UploadId: id });
+    return u;
+  }
+
+  async createMultipart(req, res, { bucket, key, auth }) {
+    this.needBucket(bucket);
+    await readSmallBody(req, auth, 64 * 1024);
+    const id = randomBytes(24).toString('base64url');
+    const { meta, extra } = metaFrom(req.headers);
+    this.catalog.uploads.set(id, { bucket, key, created: Date.now(), contentType: req.headers['content-type'] || 'binary/octet-stream', meta, extra, parts: new Map() });
+    this.catalog.save();
+    await mkdir(this.uploadDir(id), { recursive: true });
+    this.sendXml(res, 200, doc('InitiateMultipartUploadResult', [el('Bucket', bucket), el('Key', key), el('UploadId', id)]));
+  }
+
+  async uploadPart(req, res, { bucket, key, query, auth }) {
+    const id = query.get('uploadId');
+    const u = this.needUpload(id, bucket, key);
+    const n = parseInt(query.get('partNumber'), 10);
+    if (!(n >= 1 && n <= 10000)) throw new S3Error('InvalidArgument', 'Part number must be an integer between 1 and 10000, inclusive');
+    const body = decodeBody(req, auth);
+    const file = join(this.uploadDir(id), `${n}.${randomBytes(4).toString('hex')}`);
+    await mkdir(this.uploadDir(id), { recursive: true });
+    try {
+      await pipeline(body, createWriteStream(file));
+      const d = body.result();
+      checkDigests(d, req, auth.payloadHash);
+      const old = u.parts.get(n);
+      u.parts.set(n, { size: d.size, etag: d.md5hex, file, crc32: d.crc32, mtime: Date.now() });
+      if (old && old.file !== file) await rm(old.file, { force: true });
+      this.catalog.save();
+      const headers = { ETag: `"${d.md5hex}"` };
+      if (req.headers['x-amz-checksum-crc32'] || d.trailers['x-amz-checksum-crc32']) headers['x-amz-checksum-crc32'] = d.crc32;
+      res.writeHead(200, headers);
+      res.end();
+    } catch (e) {
+      await rm(file, { force: true });
+      throw e;
+    }
+  }
+
+  async completeMultipart(req, res, { bucket, key, query, auth }) {
+    const id = query.get('uploadId');
+    const u = this.needUpload(id, bucket, key);
+    const xml = (await readSmallBody(req, auth, 4 << 20)).toString('utf8');
+    const wanted = blocks(xml, 'Part').map((p) => ({ n: parseInt(text(p, 'PartNumber'), 10), etag: (text(p, 'ETag') || '').replace(/"/g, '') }));
+    if (!wanted.length) throw new S3Error('MalformedXML', 'The XML you provided was not well-formed or did not validate against our published schema.');
+    let prev = 0;
+    const parts = [];
+    for (const w of wanted) {
+      if (w.n <= prev) throw new S3Error('InvalidPartOrder', 'The list of parts was not in ascending order. Parts must be ordered by part number.');
+      prev = w.n;
+      const p = u.parts.get(w.n);
+      if (!p || p.etag !== w.etag) throw new S3Error('InvalidPart', 'One or more of the specified parts could not be found.', 400, { PartNumber: w.n });
+      parts.push(p);
+    }
+    // Storing a large object on TapeRelay can take a while: answer 200 now and keep the connection alive with
+    // whitespace, the same way S3 does. Errors after this point are sent as an <Error> document in the 200 body.
+    res.writeHead(200, { 'Content-Type': 'application/xml' });
+    res.write('<?xml version="1.0" encoding="UTF-8"?>\n');
+    const ka = setInterval(() => res.write(' '), KEEPALIVE_MS);
+    await this.beginWrite();
+    try {
+      async function* concat() {
+        for (const p of parts) for await (const c of createReadStream(p.file, { highWaterMark: 1 << 20 })) yield c;
+      }
+      const stored = await this.store(bucket, key, concat(), u.contentType);
+      const md5s = Buffer.concat(parts.map((p) => Buffer.from(p.etag, 'hex')));
+      const etag = `${createHash('md5').update(md5s).digest('hex')}-${parts.length}`;
+      const size = parts.reduce((a, p) => a + p.size, 0);
+      const entry = { ref: stored.ref, objects: stored.objects, size, etag, contentType: u.contentType, mtime: Date.now(), meta: u.meta, extra: u.extra, sealed: stored.sealed, parts: parts.length };
+      this.scheduleRelease(this.catalog.putEntry(bucket, key, entry));
+      this.catalog.uploads.delete(id);
+      this.catalog.save();
+      await rm(this.uploadDir(id), { recursive: true, force: true });
+      this.note('put', { bucket, key, size, ref: stored.ref, sealed: !!stored.sealed, multipart: parts.length });
+      clearInterval(ka);
+      res.end(`<CompleteMultipartUploadResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">${el('Location', `/${bucket}/${key}`)}${el('Bucket', bucket)}${el('Key', key)}${el('ETag', `"${etag}"`)}</CompleteMultipartUploadResult>`);
+    } catch (e) {
+      clearInterval(ka);
+      this.log('complete multipart failed', e);
+      res.end(`<Error>${el('Code', 'InternalError')}${el('Message', 'Storing the object failed: ' + (e.message || 'unknown error'))}</Error>`);
+    } finally {
+      this.endWrite();
+    }
+  }
+
+  async abortMultipart(res, { bucket, key, query }) {
+    const id = query.get('uploadId');
+    this.needUpload(id, bucket, key);
+    this.catalog.uploads.delete(id);
+    this.catalog.save();
+    await rm(this.uploadDir(id), { recursive: true, force: true });
+    res.writeHead(204); res.end();
+  }
+
+  listParts(res, { bucket, key, query }) {
+    const id = query.get('uploadId');
+    const u = this.needUpload(id, bucket, key);
+    const marker = parseInt(query.get('part-number-marker') || '0', 10);
+    const max = Math.min(1000, parseInt(query.get('max-parts') || '1000', 10));
+    const all = [...u.parts.entries()].sort((a, b) => a[0] - b[0]).filter(([n]) => n > marker);
+    const page = all.slice(0, max);
+    const truncated = all.length > page.length;
+    this.sendXml(res, 200, doc('ListPartsResult', [el('Bucket', bucket), el('Key', key), el('UploadId', id),
+      el('PartNumberMarker', marker), el('NextPartNumberMarker', page.length ? page[page.length - 1][0] : marker), el('MaxParts', max), el('IsTruncated', truncated),
+      ...page.map(([n, p]) => el('Part', [el('PartNumber', n), el('LastModified', isoDate(p.mtime)), el('ETag', `"${p.etag}"`), el('Size', p.size)]))]));
+  }
+
+  listUploads(res, { bucket, query }) {
+    const prefix = query.get('prefix') || '';
+    const ups = [...this.catalog.uploads.entries()].filter(([, u]) => u.bucket === bucket && u.key.startsWith(prefix))
+      .sort((a, b) => (a[1].key < b[1].key ? -1 : 1));
+    this.sendXml(res, 200, doc('ListMultipartUploadsResult', [el('Bucket', bucket), el('KeyMarker', ''), el('UploadIdMarker', ''), el('Prefix', prefix),
+      el('MaxUploads', 1000), el('IsTruncated', false),
+      ...ups.map(([id, u]) => el('Upload', [el('Key', u.key), el('UploadId', id), el('Initiated', isoDate(u.created)), el('StorageClass', 'STANDARD')]))]));
+  }
+
+  // ---------- console API ----------
+  async consolePage(res) {
+    const { readFile } = await import('node:fs/promises');
+    const html = await readFile(new URL('./console.html', import.meta.url));
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length, 'Cache-Control': 'no-cache' });
+    res.end(html);
+  }
+
+  async api(req, res, rawPath, rawQuery) {
+    const send = (status, obj) => { const b = Buffer.from(JSON.stringify(obj)); res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': b.length }); res.end(b); };
+    if (rawPath === '/_spool/health') return send(200, { ok: true });
+    // Everything else needs a valid S3 signature, same keys as the S3 API.
+    verifyRequest({ method: req.method, rawPath, rawQuery, headers: req.headers }, (ak) => this.credentials.get(ak) ?? null);
+    const q = new URLSearchParams(rawQuery);
+    if (rawPath === '/_spool/object') {
+      const b = this.needBucket(q.get('bucket'));
+      const e = b.objects.get(q.get('key'));
+      if (!e) throw notFoundKey(q.get('key'));
+      let health = null;
+      if (q.get('health') === '1' && e.ref) {
+        const h = await this.backend.health(e.ref, e.objects).catch((err) => ({ error: err.code || err.message }));
+        health = { servers: h.servers, objects: h.objects, error: h.error };
+      }
+      return send(200, {
+        key: q.get('key'), bucket: q.get('bucket'), ref: e.ref, size: e.size, etag: e.etag, contentType: e.contentType, mtime: e.mtime,
+        sealed: !!e.sealed, storedObjects: e.objects.length, chunks: Math.max(1, Math.ceil((e.sealed ? e.size + 16 * Math.ceil(Math.max(e.size, 1) / ((1 << 20) - 16)) : e.size) / (1 << 20))),
+        shared: e.objects.filter((h) => (this.catalog.refs.get(h) || 0) > 1).length, health,
+      });
+    }
+    if (rawPath === '/_spool/sweep' && req.method === 'POST') {
+      if (!this.keeper) return send(404, { error: 'keeper is off' });
+      return send(200, await this.keeper.sweep());
+    }
+    if (rawPath === '/_spool/checkpoint' && req.method === 'POST') {
+      if (!this.checkpoints) return send(404, { error: 'checkpoints are off' });
+      return send(200, await this.checkpoints.run());
+    }
+    if (rawPath === '/_spool/repair' && req.method === 'POST') {
+      const b = this.needBucket(q.get('bucket'));
+      const e = b.objects.get(q.get('key'));
+      if (!e) throw notFoundKey(q.get('key'));
+      const r = e.ref ? await this.backend.repair(e.objects) : {};
+      this.note('repair', { bucket: q.get('bucket'), key: q.get('key') });
+      return send(200, r);
+    }
+    if (rawPath === '/_spool/status') {
+      const usage = await this.backend.usage().catch((e) => ({ error: e.code || 'error' }));
+      return send(200, {
+        name: 'spool', version: '0.1.0', uptime: Date.now() - this.started, backend: this.backend.describe(),
+        catalog: this.catalog.stats(), usage, events: this.events.slice(-50),
+        checkpoint: this.checkpoints ? { latest: this.checkpoints.latest(), error: this.checkpoints.lastError } : null,
+        keeper: this.keeper ? this.keeper.last : null,
+        buckets: [...this.catalog.buckets.entries()].map(([n, b]) => ({ name: n, policy: b.policy, objects: b.objects.size })),
+      });
+    }
+    return send(404, { error: 'not found' });
+  }
+}
