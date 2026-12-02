@@ -155,6 +155,9 @@ export class Spool {
     try {
       if (req.method === 'OPTIONS') return this.preflight(req, res);
       if (req.method === 'GET' && (rawPath === '/console' || rawPath === '/console/')) return await this.consolePage(res);
+      if (req.method === 'GET' && rawPath === '/' && !req.headers.authorization && !rawQuery && /text\/html/.test(req.headers.accept || '')) {
+        res.writeHead(302, { Location: '/console' }); return res.end();
+      }
       if (req.method === 'GET' && rawPath === '/favicon.ico') {
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#172031"><circle cx="12" cy="12" r="10.5" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/><circle cx="12" cy="5.5" r="1.6" stroke-width="1.4"/><circle cx="17.6" cy="15.2" r="1.6" stroke-width="1.4"/><circle cx="6.4" cy="15.2" r="1.6" stroke-width="1.4"/></svg>';
         res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }); return res.end(svg);
@@ -396,6 +399,9 @@ export class Spool {
     };
     for (const [k, v] of Object.entries(entry.extra || {})) h[k] = v;
     if (entry.sealed) h['x-amz-server-side-encryption'] = 'AES256';
+    // Proxies in front of hosted gateways (e.g. Cloudflare) gzip text responses, which drops Content-Length and
+    // weakens the ETag: S3 clients then fail. no-transform tells them to pass object bytes through untouched.
+    h['cache-control'] = h['cache-control'] ? `${h['cache-control']}, no-transform` : 'no-transform';
     return h;
   }
 
@@ -410,6 +416,7 @@ export class Spool {
       ['response-content-language', 'content-language'], ['response-expires', 'expires']]) {
       if (query.has(q)) headers[h] = query.get(q);
     }
+    if (!/no-transform/.test(headers['cache-control'] || '')) headers['cache-control'] = `${headers['cache-control'] ? headers['cache-control'] + ', ' : ''}no-transform`;
     // Conditional requests.
     const inm = req.headers['if-none-match'];
     const im = req.headers['if-match'];
