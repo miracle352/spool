@@ -821,6 +821,7 @@ export class Spool {
         const files = await this.dewebFiles(q, req);
         return send(200, await this.deweb.plan(files));
       } catch (err) {
+        console.error('deweb plan failed:', err);
         return send(400, { error: err.message });
       }
     }

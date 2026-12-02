@@ -460,8 +460,9 @@
     const res = await fetch(ENDPOINT + path + (qs ? '?' + qs : ''), { method, headers: h, body });
     if (!res.ok) {
       const text = await res.text();
+      let json = null; try { json = JSON.parse(text); } catch { /* S3 errors are XML */ }
       const doc = new DOMParser().parseFromString(text, 'application/xml');
-      const msg = doc.querySelector('Message')?.textContent || doc.querySelector('error')?.textContent || `${res.status} ${res.statusText}`;
+      const msg = json?.error || doc.querySelector('Message')?.textContent || doc.querySelector('error')?.textContent || `${res.status} ${res.statusText}`;
       const err = new Error(msg); err.status = res.status; err.code = doc.querySelector('Code')?.textContent; throw err;
     }
     return res;
