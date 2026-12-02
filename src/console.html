@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spool console</title>
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -392,6 +393,7 @@
     const k = s.keeper, cp = s.checkpoint?.latest;
     const safety = $('#safety'); safety.replaceChildren();
     if (k?.error) safety.append(el('span', { style: 'color:var(--danger)' }, `Last copy check failed: ${k.error}. `));
+    else if (k?.at && !k.objects) safety.append('Nothing stored yet, so no copies to check. ');
     else if (k?.at) {
       const bad = Object.entries(k.servers || {}).filter(([, v]) => !v.ok);
       safety.append(bad.length ? el('span', { style: 'color:var(--danger)' }, `${bad.length} server${bad.length > 1 ? 's are' : ' is'} missing copies. `)

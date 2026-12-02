@@ -72,6 +72,12 @@ export class Spool {
   endWrite() {
     this.inflight--;
     this.runGc();
+    // Check copies a little after a burst of writes, once background replica uploads have had time to settle.
+    if (this.keeper) {
+      clearTimeout(this.sweepSoon);
+      this.sweepSoon = setTimeout(() => this.keeper.sweep().catch(() => {}), 45_000);
+      this.sweepSoon.unref?.();
+    }
   }
 
   runGc() {
@@ -149,6 +155,10 @@ export class Spool {
     try {
       if (req.method === 'OPTIONS') return this.preflight(req, res);
       if (req.method === 'GET' && (rawPath === '/console' || rawPath === '/console/')) return await this.consolePage(res);
+      if (req.method === 'GET' && rawPath === '/favicon.ico') {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#172031"><circle cx="12" cy="12" r="10.5" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/><circle cx="12" cy="5.5" r="1.6" stroke-width="1.4"/><circle cx="17.6" cy="15.2" r="1.6" stroke-width="1.4"/><circle cx="6.4" cy="15.2" r="1.6" stroke-width="1.4"/></svg>';
+        res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }); return res.end(svg);
+      }
       if (rawPath.startsWith('/_spool/')) return await this.api(req, res, rawPath, rawQuery);
       let vhost;
       ({ bucket, key, vhost } = this.route(req, rawPath));
@@ -662,7 +672,16 @@ export class Spool {
       return send(200, r);
     }
     if (rawPath === '/_spool/status') {
-      const usage = await this.backend.usage().catch((e) => ({ error: e.code || 'error' }));
+      // Usage means a round trip to every TapeRelay server: refresh it in the background at most once a minute.
+      const now = Date.now();
+      if (!this.usageCache || now - this.usageCache.at > 60_000) {
+        const first = !this.usageCache;
+        this.usageCache ??= { at: 0, value: {} };
+        this.usageCache.at = now;
+        const p = this.backend.usage().then((v) => { this.usageCache.value = v; }, () => {});
+        if (first) await Promise.race([p, new Promise((r) => setTimeout(r, 3000))]);
+      }
+      const usage = this.usageCache.value;
       return send(200, {
         name: 'spool', version: '0.1.0', uptime: Date.now() - this.started, backend: this.backend.describe(),
         catalog: this.catalog.stats(), usage, events: this.events.slice(-50),
