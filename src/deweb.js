@@ -47,7 +47,7 @@ export class DeWeb {
     const [gasPrice, balance] = await Promise.all([rpc('eth_gasPrice', []), rpc('eth_getBalance', [r.holder, 'latest'])]);
     return {
       name: r.name, container: r.container, holder: r.holder, status: r.status, paid: !!r.paid, paidUntil: Number(r.paidUntil || 0),
-      tokenId: r.tokenId, cpu: r.cpu, area: r.area, monthlyFee: fee.toString(), gasPrice, balance,
+      tokenId: String(r.tokenId), cpu: String(r.cpu), area: String(r.area), monthlyFee: fee.toString(), gasPrice, balance,
       url: `https://${r.tokenId}-${r.area}-${r.cpu}.tapekit.org/`, tape: `tape://${r.name}/`,
     };
   }
