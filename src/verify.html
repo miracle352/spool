@@ -76,6 +76,17 @@
   td .what { color: var(--muted); font-size: 14px; }
   .copy { border: 0; background: none; color: var(--faint); cursor: pointer; padding: 2px 6px; font: 12px var(--mono); }
   .copy:hover { color: var(--signal); }
+  .dec { border-top: 1px solid var(--line-strong); padding: 18px 0 6px; }
+  .dec .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .dec .btn.primary { background: var(--signal); border-color: var(--signal); color: #1a1209; font-weight: 600; }
+  .dec .btn[disabled] { opacity: 0.6; cursor: wait; }
+  .dec input { flex: 1 1 260px; min-width: 0; background: var(--paper); border: 1px solid var(--line-strong); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: 13px var(--mono); }
+  .dec-out { margin: 16px 0 0; }
+  .dec-out .res { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 14px; padding: 4px 0 14px; }
+  .dec-out .res p { margin: 2px 0 0; color: var(--muted); font-size: 15px; }
+  .dec-out table td { font-size: 14px; }
+  .dec-out td.mono { font: 13px var(--mono); }
+  .yes { color: var(--verified); } .noo { color: var(--danger); }
   .raw { margin: 40px 0 70px; color: var(--faint); font-size: 14px; }
   .raw a { font-family: var(--mono); }
   @media (max-width: 640px) {
@@ -120,6 +131,16 @@
   <p class="sub" data-t="checksS">What Spool claims, and the record that proves it.</p>
   <ul class="checks" id="checks"></ul>
 
+  <h2 data-t="decT">Check every upload decision yourself</h2>
+  <p class="sub" data-t="decS">Spool writes down the 8 facts behind every upload decision, chained by SHA-256, with no file names or keys. Your browser checks the chain, then asks the circuit on X Layer directly (not through Spool) for its answer to each one.</p>
+  <div class="dec">
+    <div class="row">
+      <button class="btn primary" id="dec-run" data-t="decRun">Check every decision</button>
+      <input id="dec-receipt" spellcheck="false" autocomplete="off" aria-label="Upload receipt" data-tp="decPh" placeholder="Paste an upload receipt (x-spool-receipt) to find it">
+    </div>
+    <div class="dec-out" id="dec-out" aria-live="polite"></div>
+  </div>
+
   <h2 data-t="addrT">Addresses on X Layer</h2>
   <p class="sub" data-t="addrS">Chain 196. Each one opens on OKLink.</p>
   <table>
@@ -145,8 +166,17 @@
       c4t: "Spool's file catalog is backed up on TapeRelay", c4: 'Encrypted, and signed with the circuit key, so a new gateway can restore it.',
       c5t: "Spool's console is stored on X Layer DeWEB", c5: 'Served at the circuit\'s own name and checked byte by byte by TapeKit when someone opens it.',
       c6t: 'Agent payments are made out to the circuit holder', c6: 'x402 uploads carry a signed USD₮0 transfer to the holder, checked on X Layer before Spool accepts them. Spool keeps it as a receipt; collecting it on chain is not switched on yet.',
+      c6ct: 'Agent payments are collected on X Layer', c6c: 'An x402 upload is stored only after its USD₮0 payment has moved on chain, straight from the payer to the circuit holder. A small settler wallet pays the gas; it never holds anyone\'s USD₮0.', collected: 'collected', lastTx: 'latest',
       c7t: "Spool's upload rule is a public TapeOut circuit", c7: 'Every upload is allowed only when this NAND circuit on X Layer and the gateway\'s own copy of the rule agree. All 256 possible inputs are read from the chain and compared.',
       circuit: 'circuit', on: 'on', gates: 'NAND gates', answers: 'answers', match: 'match', decided: 'uploads decided', notYet: 'not taped out yet',
+      decT: 'Check every upload decision yourself', decS: 'Spool writes down the 8 facts behind every upload decision, chained by SHA-256, with no file names or keys. Your browser checks the chain, then asks the circuit on X Layer directly (not through Spool) for its answer to each one.',
+      decRun: 'Check every decision', decPh: 'Paste an upload receipt (x-spool-receipt) to find it', decBusy: 'Checking…',
+      decNone: 'No uploads have been decided on this gateway yet.', decNoCircuit: 'The upload rule is not on chain for this gateway, so there is no circuit to ask.',
+      decOk: (n, a, b, k) => `All ${n} decisions (#${a} to #${b}) match the circuit`, decOkP: (k, id) => `The SHA-256 chain is unbroken, and circuit #${id} on X Layer gave the same answer for every one (${k === 1 ? 'one set of facts, asked once' : `${k} different sets of facts, each asked once`}).`,
+      decBad: (n) => `${n} decisions do not match`, decBadP: 'Either the chain is broken or the gateway allowed something the circuit refuses. The rows marked below are the ones.',
+      decCopy: 'Latest copy on TapeRelay', decPtr: 'pointer', decCol: ['#', 'When', 'Facts that were true', 'Gateway', 'Circuit'],
+      decAllow: 'allowed', decDeny: 'refused', decFound: (n) => `Receipt found: decision #${n}`, decNotFound: 'That receipt is not among the newest 1,000 decisions on this gateway.',
+      facts: { owner: 'owner key', testKey: 'test key', agentPaid: 'paid agent', keyActive: 'key not expired', fitsQuota: 'fits quota', sizeOk: 'right size', ownBucket: 'own bucket', paused: 'paused' },
       aRule: 'Upload rule processor', aRuleW: "Holds Spool's upload rule circuit (NFT held by the circuit holder)",
       hold: 'holder', cont: 'container', block: 'block', file: 'file', of: 'of', servers: 'servers', last: 'last check', backup: 'latest backup', open: 'open it', until: 'active until', parts: 'parts', price: 'price', payTo: 'pays', ago: 'ago', never: 'not yet', none: 'not on chain yet',
       aHolder: 'Circuit holder wallet', aHolderW: 'Runs Spool; all of its transactions', aCont: 'Circuit container', aContW: 'Holds the server list and the DeWEB site', aCirc: 'TapeOut circuits (NFT)', aCircW: 'Circuit 1421.2.265 is one of these', aOpener: 'Container opener', aOpenerW: 'Opened the container (0.08 OKB once)', aReg: 'SiteRegistry', aRegW: 'Stores DeWEB files on chain', aBind: 'DomainBinding', aBindW: 'Turns the DeWEB name on', aUsdt: 'USD₮0', aUsdtW: 'Token agents pay with (x402)', aFact: 'Circuit factory', aFactW: 'Deploys TapeOut circuits',
@@ -163,8 +193,17 @@
       c4t: 'Spool 的文件目录备份在 TapeRelay 上', c4: '加密并用电路密钥签名，新的网关可以据此恢复。',
       c5t: 'Spool 的控制台存放在 X Layer DeWEB 上', c5: '用电路自己的名字访问，打开时由 TapeKit 逐字节核对。',
       c6t: '智能体付款的收款方是电路持有者', c6: 'x402 上传附带一笔签好的、付给持有者的 USD₮0 转账，Spool 先在 X Layer 上核对再接收。Spool 把它保存为收据，链上收款还没有开启。',
+      c6ct: '智能体付款在 X Layer 上收取', c6c: 'x402 上传只有在 USD₮0 付款已经在链上从付款方直接转给电路持有者之后才会被存储。一个小的结算钱包只负责支付 Gas，从不持有任何人的 USD₮0。', collected: '已收取', lastTx: '最近一笔',
       c7t: 'Spool 的上传规则是一个公开的 TapeOut 电路', c7: '每次上传都要 X Layer 上这个 NAND 电路和网关自己的规则同时同意才放行。256 种输入的答案全部从链上读出来逐一比对。',
       circuit: '电路', on: '在', gates: '个 NAND 门', answers: '个答案', match: '一致', decided: '次上传由它决定', notYet: '还没有上链',
+      decT: '亲自核对每一次上传决定', decS: 'Spool 会记下每次上传决定所依据的 8 个事实，用 SHA-256 串成链，不含文件名和密钥。你的浏览器先核对这条链，再直接（不经过 Spool）向 X Layer 上的电路询问每一次的答案。',
+      decRun: '核对全部决定', decPh: '粘贴上传收据（x-spool-receipt）来查找', decBusy: '核对中…',
+      decNone: '这个网关还没有做过上传决定。', decNoCircuit: '这个网关的上传规则还没有上链，所以没有电路可以询问。',
+      decOk: (n, a, b, k) => `全部 ${n} 个决定（#${a} 到 #${b}）都与电路一致`, decOkP: (k, id) => `SHA-256 链完整无缺，X Layer 上的电路 #${id} 对每一次都给出了相同的答案（共 ${k} 组不同的事实，每组问一次）。`,
+      decBad: (n) => `有 ${n} 个决定不一致`, decBadP: '要么链被改动过，要么网关放行了电路拒绝的上传。下面标出的就是这些记录。',
+      decCopy: 'TapeRelay 上的最新副本', decPtr: '指针', decCol: ['#', '时间', '为真的事实', '网关', '电路'],
+      decAllow: '放行', decDeny: '拒绝', decFound: (n) => `找到收据：第 ${n} 个决定`, decNotFound: '这个收据不在这个网关最新的 1,000 个决定里。',
+      facts: { owner: '所有者密钥', testKey: '测试密钥', agentPaid: '已付费智能体', keyActive: '密钥未过期', fitsQuota: '额度内', sizeOk: '大小合适', ownBucket: '自己的桶', paused: '已暂停' },
       aRule: '上传规则所在的处理器', aRuleW: 'Spool 上传规则电路所在处（NFT 由电路持有者持有）',
       hold: '持有者', cont: '容器', block: '区块', file: '文件', of: '/', servers: '台服务器', last: '上次核对', backup: '最近备份', open: '打开', until: '有效期至', parts: '段', price: '价格', payTo: '收款', ago: '前', never: '还没有', none: '链上还没有',
       aHolder: '电路持有者钱包', aHolderW: '运行 Spool；它的全部交易', aCont: '电路容器', aContW: '存放服务器名单和 DeWEB 网站', aCirc: 'TapeOut 电路（NFT）', aCircW: '电路 1421.2.265 是其中之一', aOpener: '容器开通合约', aOpenerW: '开通容器（一次 0.08 OKB）', aReg: 'SiteRegistry', aRegW: '在链上存放 DeWEB 文件', aBind: 'DomainBinding', aBindW: '开通 DeWEB 名字', aUsdt: 'USD₮0', aUsdtW: '智能体付款用的代币（x402）', aFact: '电路工厂', aFactW: '部署 TapeOut 电路',
@@ -190,6 +229,8 @@
   function render() {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
     document.querySelectorAll('[data-t]').forEach((e) => { const v = T[lang][e.dataset.t]; if (typeof v === 'string') e.textContent = v; });
+    document.querySelectorAll('[data-tp]').forEach((e) => { e.placeholder = T[lang][e.dataset.tp]; });
+    if (decResult) showDecisions();
     document.querySelectorAll('.lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
     if (!data) return;
     const { v, p } = data;
@@ -214,7 +255,11 @@
         ? ev([t('circuit'), link(OK + rc.circuits, `#${rc.id} ${t('on')} ${short(rc.circuits)}`)], [t('gates'), String(pol.gates)], [t('answers'), `${pol.vectorsChecked}/256 ${t('match')}`], [t('decided'), (pol.decisions?.byCircuit ?? 0).toLocaleString()])
         : ev([t('circuit'), t('notYet')], [t('gates'), String(pol?.gates ?? '–')]) });
       const x = p?.x402;
-      items.push({ ok: x ? x.payTo?.toLowerCase() === v.holder.toLowerCase() : null, title: t('c6t'), body: t('c6'), ev: x ? ev([t('payTo'), link(OK + x.payTo, short(x.payTo))], [t('price'), `${x.usdtPerMiB} USDT / MiB`], ['', x.network]) : ev([t('payTo'), '–']) });
+      const pay = x?.payments, lastTx = pay?.last?.[pay.last.length - 1];
+      items.push({ ok: x ? x.payTo?.toLowerCase() === v.holder.toLowerCase() : null, title: x?.collecting ? t('c6ct') : t('c6t'), body: x?.collecting ? t('c6c') : t('c6'), ev: x
+        ? ev([t('payTo'), link(OK + x.payTo, short(x.payTo))], [t('price'), `${x.usdtPerMiB} USDT / MiB`],
+          ...(x.collecting ? [[t('collected'), `${pay?.collected ?? 0} (${(Number(pay?.atomic || 0) / 1e6).toLocaleString(undefined, { maximumFractionDigits: 6 })} USD₮0)`], ...(lastTx ? [[t('lastTx'), link('https://www.oklink.com/xlayer/tx/' + lastTx.transaction, short(lastTx.transaction))]] : [])] : []))
+        : ev([t('payTo'), '–']) });
     }
     items.forEach((it, i) => {
       const tick = h('div', { class: 'tick' + (it.ok === false ? ' no' : it.ok == null ? ' na' : '') }, icon(it.ok === false ? 'no' : it.ok == null ? 'na' : 'ok'));
@@ -241,6 +286,79 @@
       return h('tr', {}, h('td', {}, h('div', {}, t(n)), h('div', { class: 'what' }, t(w))), h('td', { class: 'addr' }, link(OK + a, a), cp));
     }));
   }
+
+  // ---------- checking the decision log, in the browser, against X Layer directly ----------
+  const RPC = 'https://rpc.xlayer.tech';
+  const NAMES = ['owner', 'testKey', 'agentPaid', 'keyActive', 'fitsQuota', 'sizeOk', 'ownBucket', 'paused'];
+  let decResult = null, found = null;
+  const sha256 = async (str) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  async function askCircuit(circuits, id, input) {
+    // eval(uint256 id, bytes inputs) with a one-byte input; the answer is the first byte of the returned bytes.
+    const data = '0x934d06ea' + BigInt(id).toString(16).padStart(64, '0') + '40'.padStart(64, '0') + '1'.padStart(64, '0') + input.toString(16).padStart(2, '0').padEnd(64, '0');
+    for (let i = 0; i < 4; i++) {
+      const r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: circuits, data }, 'latest'] }) }).then((x) => x.json());
+      if (r.result && r.result.length >= 2 + 64 * 3) return parseInt(r.result.slice(2 + 128, 2 + 130), 16) & 1;
+      await new Promise((ok) => setTimeout(ok, 800));
+    }
+    throw new Error('X Layer did not answer');
+  }
+  async function checkDecisions() {
+    const btn = $('#dec-run'); btn.disabled = true; btn.textContent = t('decBusy');
+    try {
+      const d = await fetch('/_spool/decisions', { cache: 'no-store' }).then((r) => r.json());
+      const c = d.rule?.circuit;
+      if (!d.entries?.length) decResult = { empty: true };
+      else if (!c) decResult = { noCircuit: true };
+      else {
+        const bad = new Set();
+        for (let i = 0; i < d.entries.length; i++) {
+          const e = d.entries[i];
+          if (i > 0 && e.prev !== d.entries[i - 1].h) bad.add(e.n);
+          if (await sha256(`${e.prev}|${e.n}|${e.t}|${e.input}|${e.allow ? 1 : 0}|${e.by}`) !== e.h) bad.add(e.n);
+        }
+        if (d.entries[d.entries.length - 1].h !== d.head) bad.add(d.entries[d.entries.length - 1].n);
+        const inputs = [...new Set(d.entries.map((e) => e.input))];
+        const answers = {};
+        for (let i = 0; i < inputs.length; i += 8) await Promise.all(inputs.slice(i, i + 8).map(async (v) => { answers[v] = await askCircuit(c.circuits, c.id, v); }));
+        for (const e of d.entries) if (e.allow !== (answers[e.input] === 1)) bad.add(e.n);
+        decResult = { d, c, answers, bad, k: inputs.length };
+      }
+    } catch (e) { decResult = { error: e.message }; }
+    btn.disabled = false; btn.textContent = t('decRun');
+    showDecisions();
+  }
+  function showDecisions() {
+    const out = $('#dec-out'); out.replaceChildren();
+    const r = decResult; if (!r) return;
+    const res = (ok, title, body) => h('div', { class: 'res' }, h('div', { class: 'tick' + (ok === false ? ' no' : ok == null ? ' na' : '') }, icon(ok === false ? 'no' : ok == null ? 'na' : 'ok')), h('div', {}, h('h3', {}, title), body ? h('p', {}, body) : ''));
+    if (r.error) return out.append(res(false, t('err'), r.error));
+    if (r.empty) return out.append(res(null, t('decNone')));
+    if (r.noCircuit) return out.append(res(null, t('decNoCircuit')));
+    const { d, c, answers, bad, k } = r;
+    const n = d.entries.length;
+    out.append(bad.size ? res(false, t('decBad', bad.size), t('decBadP')) : res(true, t('decOk', n, d.entries[0].n, d.entries[n - 1].n, k), t('decOkP', k, c.id)));
+    if (d.onTapeRelay) out.append(ev([t('decCopy'), (d.onTapeRelay.ref || '').slice(0, 16) + '…'], [t('decPtr'), d.onTapeRelay.pointer], ['', ago(d.onTapeRelay.at)]));
+    let rows = d.entries.slice(-12).reverse();
+    if (found) rows = [found, ...rows.filter((e) => e.n !== found.n)].slice(0, 12);
+    const tbl = h('table', {}, h('thead', {}, h('tr', {}, T[lang].decCol.map((x) => h('th', {}, x)))), h('tbody', {}, rows.map((e) => {
+      const facts = NAMES.filter((_, i) => (e.input >> i) & 1).map((f) => T[lang].facts[f]).join(', ') || '–';
+      const circ = answers[e.input] === 1;
+      return h('tr', { class: bad.has(e.n) ? 'noo' : '' },
+        h('td', { class: 'mono' }, (found && found.n === e.n ? '→ ' : '') + '#' + e.n), h('td', {}, new Date(e.t).toLocaleString()), h('td', {}, facts),
+        h('td', { class: e.allow ? 'yes' : 'noo' }, e.allow ? t('decAllow') : t('decDeny')), h('td', { class: circ ? 'yes' : 'noo' }, circ ? t('decAllow') : t('decDeny')));
+    })));
+    out.append(tbl);
+  }
+  $('#dec-run').addEventListener('click', checkDecisions);
+  $('#dec-receipt').addEventListener('input', async (ev2) => {
+    const v = ev2.target.value.trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(v)) return;
+    if (!decResult?.d) await checkDecisions();
+    const e = decResult?.d?.entries.find((x) => x.h === v);
+    found = e || null;
+    showDecisions();
+    $('#dec-out').prepend(h('p', { class: 'sub' }, e ? t('decFound', e.n) : t('decNotFound')));
+  });
 
   async function load(fresh) {
     const btn = $('#again'); btn.disabled = true;

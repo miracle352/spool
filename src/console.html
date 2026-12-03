@@ -192,6 +192,11 @@
   .rule-line b { color: var(--verified); font-weight: 600; }
   .rule-line b.wait { color: var(--signal); }
   #rule-btn { margin-top: 10px; }
+  #pay-dialog .plan { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 16px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--deep); font-size: 14px; }
+  #pay-dialog .plan dt { color: var(--muted); } #pay-dialog .plan dd { margin: 0; overflow-wrap: anywhere; }
+  #pay-dialog .plan a { color: var(--signal); }
+  #pay-out p { margin: 14px 0 0; font-size: 14px; } #pay-out .ok { color: var(--verified); font-weight: 600; } #pay-out .bad { color: var(--danger); }
+  #pay-pick { margin-top: 6px; }
   .rule-words { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; display: grid; gap: 4px; }
   .trial-card { border-color: rgba(242, 165, 65, 0.35); background: linear-gradient(180deg, rgba(242, 165, 65, 0.08), transparent); }
   .trial-card p { margin: 0; font-size: 13px; color: var(--muted); }
@@ -312,8 +317,18 @@
       <button class="btn primary trial-btn" type="button" id="trial-btn">Get a free test key</button>
     </div>
     <p class="alt muted" id="demo-alt" hidden>Just looking? <a href="?demo=1">Open the read-only demo</a>.</p>
+    <p class="alt muted" id="pay-alt" hidden>No keys at all? <a href="#" class="pay-open">Pay for one upload with your wallet</a> (x402, USD₮0 on X Layer).</p>
   </form>
 </div>
+
+<dialog id="pay-dialog">
+  <h2>Pay for one upload</h2>
+  <p class="muted">This is how AI agents use Spool without keys (x402). Pick a file and Spool quotes a price in USD₮0. Your wallet signs the payment, the USD₮0 moves on X Layer to the circuit holder, and only then is the file stored in the <span class="mono">agents</span> bucket.</p>
+  <label class="btn" tabindex="0" id="pay-pick"><svg><use href="#i-up"/></svg><span id="pay-pick-t">Choose a file</span><input type="file" id="pay-file" hidden></label>
+  <dl class="plan" id="pay-plan" hidden></dl>
+  <div id="pay-out" aria-live="polite"></div>
+  <div class="row"><button class="btn" id="pay-close">Close</button><button class="btn primary" id="pay-go" disabled>Sign and upload</button></div>
+</dialog>
 
 <div id="app" hidden>
   <header class="top">
@@ -443,7 +458,7 @@
   <p class="muted">Spool speaks the S3 API. Point any S3 tool at this endpoint with your keys and its files are stored on TapeRelay.</p>
   <div class="tabs" role="tablist" id="snippet-tabs"></div>
   <pre class="snippet" id="snippet"></pre>
-  <div class="row"><button class="btn" id="copy-snippet">Copy</button><button class="btn primary" id="close-connect">Done</button></div>
+  <div class="row"><button class="btn pay-open" id="pay-from-connect" hidden>Pay with wallet (x402)</button><button class="btn" id="copy-snippet">Copy</button><button class="btn primary" id="close-connect">Done</button></div>
 </dialog>
 
 <script>
@@ -991,7 +1006,10 @@
     let seen = true; try { seen = !!localStorage.getItem('spool-tour-console'); localStorage.setItem('spool-tour-console', '1'); } catch {}
     if (!seen) setTimeout(() => { if (tourI < 0) tourStart(); }, 1200);
   }
-  fetch(ENDPOINT + '/_spool/public').then((r) => r.json()).then((p) => { if (p.demo) $('#demo-alt').hidden = false; if (p.trials) $('#trial-alt').hidden = false; }).catch(() => {});
+  fetch(ENDPOINT + '/_spool/public').then((r) => r.json()).then((p) => {
+    if (p.demo) $('#demo-alt').hidden = false; if (p.trials) $('#trial-alt').hidden = false;
+    if (p.x402) { $('#pay-alt').hidden = false; $('#pay-from-connect').hidden = false; pay.x402 = p.x402; }
+  }).catch(() => {});
 
   // ---------- verify on X Layer ----------
   // Public check, read with TapeKit on the gateway: the circuit's on-chain server list must contain every server
@@ -1119,6 +1137,91 @@
   // ---------- publish to DeWEB ----------
   // The gateway plans (reads the chain with TapeKit, returns the exact transactions); the wallet signs and sends them.
   const wallet = () => window.okxwallet || window.ethereum || null;
+
+  // ---------- paying for one upload with a wallet (x402) ----------
+  const pay = { file: null, quote: null, url: null, x402: null };
+  const payDlg = $('#pay-dialog');
+  const b64json = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o))));
+  const unb64json = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0))));
+  const usd = (atomic) => `${(Number(atomic) / 1e6).toLocaleString(undefined, { maximumFractionDigits: 6 })} USD₮0`;
+  const shortA = (a) => a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '';
+  function payOut(...kids) { $('#pay-out').replaceChildren(...kids); }
+  document.querySelectorAll('.pay-open').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    $('#connect-dialog')?.open && $('#connect-dialog').close();
+    pay.file = null; pay.quote = null; $('#pay-plan').hidden = true; $('#pay-go').disabled = true; $('#pay-pick-t').textContent = 'Choose a file'; payOut();
+    payDlg.showModal();
+  }));
+  $('#pay-close').addEventListener('click', () => payDlg.close());
+  $('#pay-pick').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#pay-file').click(); } });
+  $('#pay-file').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) { payOut(el('p', { class: 'bad' }, 'Pick a file under 5 MiB for this demo.')); return; }
+    pay.file = f; $('#pay-pick-t').textContent = f.name;
+    const bucket = pay.x402?.bucket || 'agents';
+    const key = `${new Date().toISOString().slice(0, 10)}/${Date.now().toString(36)}-${f.name.replace(/[^\w.\-]+/g, '_')}`;
+    pay.url = `${ENDPOINT}/${bucket}/${key.split('/').map(encodeURIComponent).join('/')}`;
+    payOut(el('p', { class: 'muted' }, 'Getting a price…'));
+    try {
+      const r = await fetch(pay.url, { method: 'PUT', body: f });
+      const j = await r.json().catch(() => ({}));
+      if (r.status !== 402 || !j.accepts?.[0]) throw new Error(j.error || `The gateway answered ${r.status} instead of a price.`);
+      pay.quote = j.accepts[0];
+      $('#pay-plan').replaceChildren(
+        el('dt', {}, 'File'), el('dd', {}, `${f.name}, ${fmtBytes(f.size)}`),
+        el('dt', {}, 'Price'), el('dd', {}, usd(pay.quote.amount)),
+        el('dt', {}, 'Paid to'), el('dd', { class: 'mono' }, shortA(pay.quote.payTo) + ' (circuit holder)'),
+        el('dt', {}, 'Network'), el('dd', {}, 'X Layer (chain 196)'),
+        el('dt', {}, 'Stored as'), el('dd', { class: 'mono' }, `${bucket}/${key}`));
+      $('#pay-plan').hidden = false; $('#pay-go').disabled = false;
+      payOut(el('p', { class: 'muted' }, pay.x402?.collecting
+        ? 'Your wallet will show what you are signing: a transfer of this amount, valid for 5 minutes. It costs you no gas.'
+        : 'This gateway checks the payment on X Layer but does not collect it yet, so no USD₮0 will move.'));
+    } catch (err) { payOut(el('p', { class: 'bad' }, err.message)); }
+  });
+  $('#pay-go').addEventListener('click', async () => {
+    const w = wallet(), q = pay.quote;
+    if (!w) { payOut(el('p', { class: 'bad' }, 'No wallet found. Open this page in OKX Wallet or a browser with a wallet.')); return; }
+    const go = $('#pay-go'); go.disabled = true;
+    try {
+      payOut(el('p', { class: 'muted' }, 'Connect your wallet…'));
+      const [from] = await w.request({ method: 'eth_requestAccounts' });
+      try { await w.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0xc4' }] }); }
+      catch (e) { if (e.code === 4902) await w.request({ method: 'wallet_addEthereumChain', params: [{ chainId: '0xc4', chainName: 'X Layer', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: ['https://rpc.xlayer.tech'], blockExplorerUrls: ['https://www.oklink.com/xlayer'] }] }); else throw e; }
+      const now = Math.floor(Date.now() / 1000);
+      const nonce = '0x' + [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      const authorization = { from, to: q.payTo, value: q.amount, validAfter: String(now - 60), validBefore: String(now + 300), nonce };
+      const typed = {
+        types: {
+          EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
+          TransferWithAuthorization: [{ name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'validAfter', type: 'uint256' }, { name: 'validBefore', type: 'uint256' }, { name: 'nonce', type: 'bytes32' }],
+        },
+        primaryType: 'TransferWithAuthorization',
+        domain: { name: q.extra?.name || 'USD₮0', version: q.extra?.version || '1', chainId: 196, verifyingContract: q.asset },
+        message: authorization,
+      };
+      payOut(el('p', { class: 'muted' }, `Sign the ${usd(q.amount)} payment in your wallet…`));
+      const signature = await w.request({ method: 'eth_signTypedData_v4', params: [from, JSON.stringify(typed)] });
+      payOut(el('p', { class: 'muted' }, pay.x402?.collecting ? 'Collecting the payment on X Layer, then storing the file…' : 'Checking the payment and storing the file…'));
+      const header = b64json({ x402Version: 2, scheme: 'exact', network: q.network, payload: { signature, authorization } });
+      const r = await fetch(pay.url, { method: 'PUT', body: pay.file, headers: { 'X-PAYMENT': header } });
+      if (r.status !== 200) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `Upload failed (${r.status})`); }
+      const pr = r.headers.get('x-payment-response') ? unb64json(r.headers.get('x-payment-response')) : {};
+      const receipt = r.headers.get('x-spool-receipt'), decision = r.headers.get('x-spool-decision');
+      const rows = [el('dt', {}, 'Paid by'), el('dd', { class: 'mono' }, shortA(from)), el('dt', {}, 'Amount'), el('dd', {}, usd(q.amount))];
+      if (pr.transaction) rows.push(el('dt', {}, 'On X Layer'), el('dd', {}, el('a', { href: 'https://www.oklink.com/xlayer/tx/' + pr.transaction, target: '_blank', rel: 'noopener' }, shortA(pr.transaction))));
+      if (decision) rows.push(el('dt', {}, 'Decision'), el('dd', {}, el('a', { href: ENDPOINT + '/verify', target: '_blank', rel: 'noopener' }, `#${decision}`)));
+      if (receipt) rows.push(el('dt', {}, 'Receipt'), el('dd', { class: 'mono' }, receipt.slice(0, 16) + '…'));
+      payOut(el('p', { class: 'ok' }, pr.transaction ? 'Paid on X Layer and stored on TapeRelay.' : 'Stored. The payment was checked on X Layer; this gateway does not collect it yet.'), el('dl', { class: 'plan' }, rows));
+      $('#pay-plan').hidden = true; $('#pay-pick-t').textContent = 'Choose another file'; pay.quote = null;
+      toast(pr.transaction ? 'Paid on X Layer and stored' : 'Stored');
+      if (state?.status) loadStatus().catch(() => {});
+    } catch (err) {
+      payOut(el('p', { class: 'bad' }, err.code === 4001 ? 'You cancelled in your wallet. Nothing was paid.' : (err.message || String(err))));
+      go.disabled = false;
+    }
+  });
   let dw = { plan: null, account: null, busy: false };
   const short = (a) => a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '';
   function dwSource() { return document.querySelector('input[name="dw-src"]:checked').value; }
@@ -1411,6 +1514,9 @@
     [/^Repaired (\d+) missing pieces$/, (m) => `修复了 ${m[1]} 个缺失的分片`],
     [/^Repaired copies of (.+)$/, (m) => `修复了 ${m[1]} 的副本`],
     [/^All (\d+) pieces are on every server$/, (m) => `全部 ${m[1]} 个分片都在每台服务器上`],
+    [/^Sign the (.+) payment in your wallet…$/, (m) => `请在钱包里签署 ${m[1]} 的付款…`],
+    [/^(0x\S+) \(circuit holder\)$/, (m) => `${m[1]}（电路持有者）`],
+    [/^The gateway answered (\d+) instead of a price\.$/, (m) => `网关返回了 ${m[1]}，而不是报价。`],
     [/^on (\d+) servers?$/, (m) => `在 ${m[1]} 台服务器上`],
     [/^The (\d+) servers holding your files are the ones registered on X Layer\.$/, (m) => `存放你文件的 ${m[1]} 台服务器，正是在 X Layer 上登记的那些。`],
     [/^Files in (.+)$/, (m) => `${m[1]} 里的文件`],
