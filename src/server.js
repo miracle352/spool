@@ -608,7 +608,7 @@ export class Spool {
     if (settlement?.transaction) {
       const c = (this.catalog.payments ??= { collected: 0, atomic: '0', last: [] });
       c.collected++; c.atomic = (BigInt(c.atomic) + BigInt(payment.value)).toString();
-      c.last.push({ t: Date.now(), amount: payment.value, transaction: settlement.transaction }); c.last = c.last.slice(-20);
+      c.last.push({ t: Date.now(), amount: payment.value, payer: payment.payer, transaction: settlement.transaction }); c.last = c.last.slice(-20);
       this.catalog.save();
     }
   }

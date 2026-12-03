@@ -76,6 +76,32 @@ export class Settler {
     return j.result;
   }
 
+  /**
+   * Older records didn't keep the payer. Look those up on X Layer and drop any where the payer paid itself
+   * (the wallet being paid), which moves nothing. Runs once at startup; returns how many were dropped.
+   */
+  async reconcile(payments) {
+    if (!payments?.last?.length || payments.last.length !== payments.collected) return 0;
+    const keep = [];
+    for (const p of payments.last) {
+      if (!p.payer) {
+        const rc = await this.call('eth_getTransactionReceipt', [p.transaction]).catch(() => null);
+        const log = rc?.logs?.find((l) => l.topics?.[0]?.startsWith('0xddf252ad'));
+        if (log) {
+          p.payer = '0x' + log.topics[1].slice(26);
+          if (p.payer === '0x' + log.topics[2].slice(26)) continue;
+        }
+      }
+      keep.push(p);
+    }
+    const dropped = payments.last.length - keep.length;
+    if (dropped) {
+      payments.last = keep; payments.collected = keep.length;
+      payments.atomic = keep.reduce((a, p) => a + BigInt(p.amount), 0n).toString();
+    }
+    return dropped;
+  }
+
   async balance() { return BigInt(await this.call('eth_getBalance', [this.address, 'latest'])); }
 
   /**

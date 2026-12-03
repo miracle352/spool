@@ -144,6 +144,8 @@ if (spool.x402) {
   spool.settler = Settler.fromEnv(USDT0, values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a));
   if (spool.settler) {
     const bal = await spool.settler.balance().catch(() => null);
+    const dropped = await spool.settler.reconcile(catalog.payments).catch(() => 0);
+    if (dropped) { console.log(`Dropped ${dropped} self-payment(s) from the payment count`); catalog.save(); }
     console.log(`x402 payments are collected on X Layer; gas paid by ${spool.settler.address} (${bal === null ? '?' : (Number(bal) / 1e18).toFixed(6)} OKB)`);
   }
 }
