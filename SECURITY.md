@@ -53,14 +53,18 @@ Code: [src/checkpoint.js](src/checkpoint.js).
 - **Share links can't be revoked.** A share link stores a separate copy in TapeRelay's own encrypted format, and its
   key is in the link after the `#`. Anyone with the link can open it. Deleting the file releases the copy, subject to
   the retention period above.
-- **The upload rule is enforced by the gateway.** Spool's upload rule is a public TapeOut circuit, and the gateway
-  checks all 256 of its answers against the chain. That proves which rule the gateway follows, not that it can't
-  ignore it: a dishonest operator could change the gateway's code. [spoolhq.xyz/verify](https://spoolhq.xyz/verify)
-  shows what is checked.
-- **Agent payments are verified, not yet collected.** For x402 uploads, Spool checks the signed USDT0 transfer on X
-  Layer (signature, amount, payee, time window, unused nonce, payer balance). Collecting the money needs a settlement
-  service (OKX's facilitator) that the hosted gateway doesn't have keys for yet, so payments are recorded as pending
-  and no funds move today.
+- **The upload rule is enforced by the gateway, and every decision is checkable.** Spool's upload rule is a public
+  TapeOut circuit, and the gateway checks all 256 of its answers against the chain. That proves which rule the gateway
+  follows, not that it can't ignore it: uploads go to TapeRelay's servers, not through a contract, so no contract can
+  stop one. What stops quiet cheating is the decision log: every decision is written down with the 8 facts it used,
+  chained by SHA-256 and copied to TapeRelay, every upload gets its entry as a receipt, and anyone can replay the log
+  against the circuit on X Layer ([spoolhq.xyz/verify](https://spoolhq.xyz/verify) does it in your browser). The facts
+  themselves (is the key expired, does it fit the quota) are worked out by the gateway.
+- **Agent payments are collected on X Layer before the file is stored.** The agent signs a USD₮0 transfer
+  (EIP-3009); the gateway checks it, then submits it to the USD₮0 contract from a small settler wallet that only pays
+  gas. The USD₮0 goes straight from the payer to the circuit holder; the settler never holds it, and the holder's key
+  is not on the server. If collecting fails, the file is not stored. The settler's key is on the server, so whoever
+  gets it can spend its small OKB balance for gas, and nothing else. Payments from the wallet being paid are refused.
 
 ## Not done yet
 

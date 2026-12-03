@@ -82,7 +82,11 @@ circuit ([src/policy.js](src/policy.js)), taped out on X Layer as circuit #6 on 
 `0xda659f36172e644424d4c009bdcec23818f0a2f9`, so anyone can read it and nobody can quietly change who may write or
 how much. The gateway reads all 256 answers from the chain at startup and allows an upload only when the circuit and
 the same rule in plain code agree; a circuit that answers differently is refused ([checks](test/policy.mjs)). The rule
-is enforced by the gateway, which reads it from the chain, not by a contract. Making a new TapeOut processor costs
+is enforced by the gateway, which reads it from the chain, not by a contract: uploads go to TapeRelay's servers, so no
+contract can stop one. Instead, every decision is checkable: the gateway writes down the 8 facts behind each decision,
+chained by SHA-256 and copied to TapeRelay behind the signed `spool-decisions` pointer, and each upload gets its entry
+back as a receipt (`x-spool-decision`, `x-spool-receipt`). **Check every decision** on the Verify page replays the log
+in your browser against circuit #6 on X Layer, without going through Spool. Making a new TapeOut processor costs
 0.1 BEM, so the rule sits on an existing public processor that sells NAND gates for OKB (about 0.002 OKB in total).
 
 **The console runs on DeWEB.** **Publish to DeWEB** in the console turns a bucket (or the console itself) into a
@@ -121,10 +125,17 @@ Smoke test: `node test/mcp-smoke.mjs` against a running gateway.
 **x402.** Agents with no keys can upload into the `agents` bucket by paying in USD₮0 on X Layer. An unpaid `PUT` gets
 `402 Payment Required` with a price (default 0.01 USD₮0 per MiB, minimum 0.001). The agent signs an EIP-3009
 `transferWithAuthorization` and retries with `X-PAYMENT`. Spool checks the signature against USD₮0's on-chain domain,
-the amount, payee, time window, that the nonce is unused and that the payer holds the funds, then stores the file.
-With `OKX_API_KEY`/`OKX_API_SECRET`/`OKX_API_PASSPHRASE` set, payments are settled through OKX's x402 facilitator;
-without them, verified payments are kept as receipts in `x402-receipts.jsonl`, which is how the hosted gateway runs
-today. Try it against a local gateway: `node examples/x402-agent.mjs http://localhost:9000 ./file.png`.
+the amount, payee, time window, that the nonce is unused and that the payer holds the funds. Then it **collects the
+payment on X Layer before storing the file**: it submits the signed transfer to USD₮0 from a settler wallet that only
+pays gas (about 0.000002 OKB per payment), and the response's `X-PAYMENT-RESPONSE` carries the transaction hash. The
+first real one: 0.001 USD₮0 from an agent wallet to the circuit holder,
+[`0x1f836196…`](https://www.oklink.com/xlayer/tx/0x1f836196e539d9ace74cffc91021747a873d2af75aeab4d54b76273a43135c60).
+
+Try it in the browser: **Pay for one upload with your wallet** on [spoolhq.xyz/console](https://spoolhq.xyz/console)
+signs the payment in OKX Wallet. From code:
+`AGENT_PRIVATE_KEY=0x… node examples/x402-agent.mjs https://spoolhq.xyz ./file.png`. To collect on your own gateway, run `spool settler-key`, set `SPOOL_SETTLER_KEY`, and send that wallet a
+little OKB; without it, payments are checked and kept as receipts, or settled through OKX's facilitator with
+`OKX_API_KEY`/`OKX_API_SECRET`/`OKX_API_PASSPHRASE`.
 
 ## Run it yourself
 
@@ -202,13 +213,12 @@ pauses uploads.
 - Self-hosting, free and open source: `spool serve` on your own circuit, with your own keys.
 - The hosted gateway at spoolhq.xyz on circuit 1421.2.265, X Layer mainnet: the console (also on DeWEB), a read-only
   demo and one-click test keys.
-- MCP for agents, and x402 uploads paid in USD₮0. Payments are checked on X Layer but **not yet collected**, so no
-  money moves today.
+- MCP for agents, and x402 uploads paid in USD₮0, collected on X Layer before the file is stored.
+- A public, checkable log of every upload decision, with a receipt for each upload.
 
 **Next, after the hackathon:**
 - Paid hosted accounts: permanent keys and buckets, billed per GB-month in USDT on X Layer.
 - End-to-end encryption, where only you hold the key and the gateway sees ciphertext.
-- Collecting x402 payments (OKX facilitator, or settling on chain directly).
 - More than one gateway, and gateways run by other operators on their own circuits.
 
 ## Limits

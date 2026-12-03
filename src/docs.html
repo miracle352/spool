@@ -283,18 +283,18 @@ const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket: "docs", Key: "
       <ul class="en">
         <li><code>PUT /agents/&lt;name&gt;</code> without keys gets <code>402 Payment Required</code> with a price (0.01 USD₮0 per MiB, at least 0.001).</li>
         <li>The agent signs a USD₮0 transfer (EIP-3009) for that amount and sends the same request again with an <code>X-PAYMENT</code> header.</li>
-        <li>Spool checks the signature, amount, payee, time window, that the nonce is unused and that the payer has the funds, all on X Layer, and then stores the file.</li>
+        <li>Spool checks the signature, amount, payee, time window, that the nonce is unused and that the payer has the funds, all on X Layer. Then it collects the payment on chain, and only then stores the file.</li>
       </ul>
       <ul class="zh">
         <li>不带密钥的 <code>PUT /agents/&lt;名称&gt;</code> 会收到 <code>402 Payment Required</code> 和报价（每 MiB 0.01 USD₮0，最少 0.001）。</li>
         <li>智能体签一笔该金额的 USD₮0 转账（EIP-3009），带上 <code>X-PAYMENT</code> 头重发同一个请求。</li>
-        <li>Spool 在 X Layer 上核对签名、金额、收款方、有效期、nonce 未被使用，以及付款方余额，然后存下文件。</li>
+        <li>Spool 在 X Layer 上核对签名、金额、收款方、有效期、nonce 未被使用，以及付款方余额，然后在链上收款，之后才存下文件。</li>
       </ul>
       <div class="code"><div class="bar">bash<button class="copy">Copy</button></div><pre>git clone https://github.com/miracle352/spool && cd spool && npm install
 AGENT_PRIVATE_KEY=0x... node examples/x402-agent.mjs {EP} ./poster.png</pre></div>
-      <div class="note">
-        <p class="en">Today the signed transfer is kept as a receipt and not yet collected on chain, so no money moves. Collecting it is the next step.</p>
-        <p class="zh">目前签好的转账只作为收据保存，还没有在链上收款，所以不会有资金转移。下一步就是收款。</p>
+      <div class="note ok">
+        <p class="en">Spool collects the payment on X Layer before it stores the file, and the response's <code>X-PAYMENT-RESPONSE</code> header carries the transaction hash. <a href="https://www.oklink.com/xlayer/tx/0x1f836196e539d9ace74cffc91021747a873d2af75aeab4d54b76273a43135c60">See a real one on OKLink</a>. In the browser, use <a href="/console">Pay for one upload with your wallet</a> in the console.</p>
+        <p class="zh">Spool 先在 X Layer 上收款，再存储文件，响应中的 <code>X-PAYMENT-RESPONSE</code> 头里带有交易哈希。<a href="https://www.oklink.com/xlayer/tx/0x1f836196e539d9ace74cffc91021747a873d2af75aeab4d54b76273a43135c60">在 OKLink 上看一笔真实的付款</a>。在浏览器里，可以用控制台里的<a href="/console">用你的钱包为一次上传付费</a>。</p>
       </div>
     </section>
 

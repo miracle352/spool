@@ -432,7 +432,7 @@ PUT /agents/poster.png, no keys
       "amount": "1000", "payTo": "0x0661…184b" }
 signed EIP-3009 transfer of 0.001 USDT0, retry
 <span class="g">200 stored</span>, X-PAYMENT-RESPONSE: { "success": true }</pre>
-<p style="margin:14px 0 0;font-size:14px" data-i18n="agents.x402note">The signature, amount, payee, time window, unused nonce and the payer's USDT0 balance are all checked against X Layer before the upload is accepted. Today Spool keeps the signed transfer as a receipt; collecting it on chain is the next step.</p></div>
+<p style="margin:14px 0 0;font-size:14px" data-i18n="agents.x402note">The signature, amount, payee, time window, unused nonce and the payer's USDT0 balance are all checked against X Layer, and the payment is collected on chain before the file is stored.</p></div>
       </div>
     </div>
   </section>
@@ -502,7 +502,7 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
       'fix.title': '那些容易踩的坑，已经替你填好。', 'fix.sub': 'TapeRelay 强大而且很新。下面是普通应用容易出错的地方，以及 Spool 的做法。',
       'found.title': '删一个文件，可能悄悄弄坏另一个。', 'found.sub': 'TapeRelay 在同一个电路里只存一份相同的块。它的删除接口会释放文件的全部块，除非你列出所有共用这些块的其他文件。大多数应用不会这么做。我们用官方客户端复现了这个问题；Spool 给每一块记引用次数，所以不会发生。', 'found.cta': '查看复现代码',
       'agents.title': '智能体也能把文件存到 X Layer。', 'agents.sub': 'MCP 服务让 Claude 或任何智能体有地方存文件。x402 让智能体自己用 X Layer 上的 USDT 付存储费，不需要账号。',
-      'agents.x402note': '签名、金额、收款地址、有效期、未用过的 nonce，以及付款方在 X Layer 上的 USDT0 余额，都会在接受上传前逐一核对。目前 Spool 把签好的转账保存为收据，下一步是在链上收款。',
+      'agents.x402note': '签名、金额、收款地址、有效期、未用过的 nonce，以及付款方在 X Layer 上的 USDT0 余额，都会在 X Layer 上逐一核对，付款在链上收取之后才会存储文件。',
       'agents.mcp': '把 Spool 加到任何 MCP 客户端。智能体就能列出、读取和保存你桶里的文件。', 'agents.x402': '没有密钥时，上传会收到一个付款请求。智能体在 X Layer 上签一笔 USDT0 转账，再重试一次。',
       'price.title': '用 USDT 付款。不用信用卡，不用 AWS 账号。', 'price.sub': '底层存储来自 TapeRelay，用 $BEM 结算，这些都由 Spool 替你处理。',
       'price.self': '自己部署', 'price.selfp': '开源，MIT 许可。用你自己的电路，部署在你的应用旁边。', 'price.self1': '密钥从不离开你的机器', 'price.self2': '自带本地测试节点',
