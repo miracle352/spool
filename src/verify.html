@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify Spool on X Layer</title>
+<meta name="description" content="Live checks and addresses for Spool on X Layer: circuit, servers, DeWEB site and payments, read from the chain when you open the page.">
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #110e0b; --paper: #1a1612; --paper-2: #221d17; --deep: #0a0806;
+    --ink: #f1e8da; --muted: #a6998a; --faint: #6f6457; --line: #2f2821; --line-strong: #463c32;
+    --signal: #f2a541; --verified: #5cc6a6; --danger: #ff7a63;
+    --sans: "Schibsted Grotesk", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--sans); }
+  a { color: var(--signal); }
+  :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 22px; }
+  header { border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; gap: 14px; height: 64px; }
+  .mark { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 20px; color: var(--ink); text-decoration: none; letter-spacing: -0.02em; }
+  .mark svg { width: 24px; height: 24px; color: var(--signal); }
+  header .sp { flex: 1; }
+  header nav { display: flex; gap: 6px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line-strong); background: none; color: var(--ink); padding: 7px 14px; border-radius: 999px; font: 500 14px var(--sans); cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn:hover { border-color: var(--ink); }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .lang { display: flex; flex: none; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .lang button { border: 0; background: none; color: var(--muted); font: 500 13px var(--sans); padding: 6px 11px; cursor: pointer; white-space: nowrap; }
+  .lang button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+  .hero { padding: 56px 0 26px; }
+  h1 { font-size: clamp(34px, 5.4vw, 58px); line-height: 1.02; letter-spacing: -0.035em; margin: 0 0 14px; font-weight: 800; }
+  .lede { color: var(--muted); font-size: 18px; max-width: 64ch; margin: 0; }
+  .verdict { margin-top: 28px; display: flex; align-items: center; gap: 14px; padding: 18px 20px; border-radius: 14px; border: 1px solid var(--line); background: var(--paper); }
+  .verdict .ring { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; background: rgba(92, 198, 166, 0.12); color: var(--verified); }
+  .verdict.bad .ring { background: rgba(255, 122, 99, 0.12); color: var(--danger); }
+  .verdict.wait .ring { background: rgba(242, 165, 65, 0.1); color: var(--signal); }
+  .verdict .ring svg { width: 24px; height: 24px; }
+  .verdict.wait .ring svg { animation: spin 1.2s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .verdict strong { display: block; font-size: 19px; }
+  .verdict span { color: var(--muted); font-size: 14px; font-family: var(--mono); }
+  .verdict .btn { margin-left: auto; }
+
+  h2 { font-size: 24px; letter-spacing: -0.02em; margin: 52px 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .checks { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-strong); }
+  .checks li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 14px; padding: 18px 0; border-bottom: 1px solid var(--line); opacity: 0; transform: translateY(6px); transition: opacity 0.4s, transform 0.4s; }
+  .checks li.in { opacity: 1; transform: none; }
+  .tick { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; margin-top: 1px; background: rgba(92, 198, 166, 0.14); color: var(--verified); }
+  .tick.no { background: rgba(255, 122, 99, 0.14); color: var(--danger); }
+  .tick.na { background: var(--paper-2); color: var(--faint); }
+  .tick svg { width: 15px; height: 15px; }
+  .checks h3 { margin: 0 0 3px; font-size: 17px; }
+  .checks p { margin: 0; color: var(--muted); font-size: 15px; }
+  .ev { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 14px; font: 12.5px var(--mono); color: var(--faint); }
+  .ev b { color: var(--muted); font-weight: 500; }
+  .ev a { color: var(--signal); text-decoration: none; }
+  .ev a:hover { text-decoration: underline; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 500; font-size: 13px; color: var(--faint); padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line-strong); }
+  td { padding: 13px 12px 13px 0; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 15px; }
+  td.addr { font: 13px var(--mono); }
+  td.addr a { color: var(--ink); text-decoration: none; border-bottom: 1px dashed var(--line-strong); overflow-wrap: anywhere; }
+  td.addr a:hover { color: var(--signal); border-color: var(--signal); }
+  td .what { color: var(--muted); font-size: 14px; }
+  .copy { border: 0; background: none; color: var(--faint); cursor: pointer; padding: 2px 6px; font: 12px var(--mono); }
+  .copy:hover { color: var(--signal); }
+  .raw { margin: 40px 0 70px; color: var(--faint); font-size: 14px; }
+  .raw a { font-family: var(--mono); }
+  @media (max-width: 640px) {
+    header nav .btn.hide-s { display: none; }
+    .verdict { flex-wrap: wrap; } .verdict .btn { margin-left: 0; }
+    table, tbody, tr, td { display: block; } thead { display: none; }
+    tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
+    td { border: 0; padding: 2px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .checks li { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="reel" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10.5" stroke-width="1.5"/><circle cx="12" cy="12" r="3" stroke-width="1.5"/><circle cx="12" cy="5.5" r="1.6" stroke-width="1.2"/><circle cx="17.6" cy="15.2" r="1.6" stroke-width="1.2"/><circle cx="6.4" cy="15.2" r="1.6" stroke-width="1.2"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="no" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></symbol>
+  <symbol id="na" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 12h10"/></symbol>
+</svg>
+<header>
+  <div class="wrap">
+    <a class="mark" href="/"><svg><use href="#reel"/></svg>spool</a>
+    <div class="sp"></div>
+    <nav>
+      <div class="lang" role="group" aria-label="Language"><button data-lang="en" aria-pressed="true">EN</button><button data-lang="zh" aria-pressed="false">中文</button></div>
+      <a class="btn hide-s" href="/console?demo=1" data-t="demo">Live demo</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero">
+    <h1 data-t="title">Verify Spool on X Layer</h1>
+    <p class="lede" data-t="lede">Every check below is read from X Layer and the TapeRelay servers when you open this page. Nothing here is typed in by hand, and you can check each address on OKLink yourself.</p>
+    <div class="verdict wait" id="verdict" aria-live="polite">
+      <div class="ring"><svg><use href="#reel"/></svg></div>
+      <div><strong id="v-title" data-t="reading">Reading X Layer…</strong><span id="v-sub"></span></div>
+      <button class="btn" id="again" data-t="again">Check again</button>
+    </div>
+  </section>
+
+  <h2 data-t="checksT">Live checks</h2>
+  <p class="sub" data-t="checksS">What Spool claims, and the record that proves it.</p>
+  <ul class="checks" id="checks"></ul>
+
+  <h2 data-t="addrT">Addresses on X Layer</h2>
+  <p class="sub" data-t="addrS">Chain 196. Each one opens on OKLink.</p>
+  <table>
+    <thead><tr><th data-t="colName">What</th><th data-t="colAddr">Address</th></tr></thead>
+    <tbody id="addrs"></tbody>
+  </table>
+
+  <p class="raw"><span data-t="raw">The same data as JSON, for scripts and agents:</span> <a href="/_spool/verify">/_spool/verify</a></p>
+</main>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const T = {
+    en: {
+      title: 'Verify Spool on X Layer', demo: 'Live demo', again: 'Check again', reading: 'Reading X Layer…',
+      lede: 'Every check below is read from X Layer and the TapeRelay servers when you open this page. Nothing here is typed in by hand, and you can check each address on OKLink yourself.',
+      checksT: 'Live checks', checksS: 'What Spool claims, and the record that proves it.', addrT: 'Addresses on X Layer', addrS: 'Chain 196. Each one opens on OKLink.',
+      colName: 'What', colAddr: 'Address', raw: 'The same data as JSON, for scripts and agents:',
+      allOk: (n) => `All ${n} checks pass`, someBad: (n, t) => `${n} of ${t} checks need attention`, readAt: (b, t) => `read at block ${b}, ${t}`, err: 'Could not read X Layer right now',
+      c1t: (c) => `Circuit ${c} exists and is held by the wallet that runs Spool`, c1: 'Resolved with TapeKit, cross-checked across X Layer RPC nodes.',
+      c2t: 'Every server Spool stores on is registered on chain', c2: "The holder's server list lives in the circuit's container (TapeRelay's discovery file). TapeKit checks it by SHA-256 before Spool compares.",
+      c3t: 'Every stored piece has a complete copy on every server', c3: "Spool's keeper asks each server for every piece and repairs anything missing.",
+      c4t: "Spool's file catalog is backed up on TapeRelay", c4: 'Encrypted, and signed with the circuit key, so a new gateway can restore it.',
+      c5t: "Spool's console is stored on X Layer DeWEB", c5: 'Served at the circuit\'s own name and checked byte by byte by TapeKit when someone opens it.',
+      c6t: 'Agent payments settle to the circuit holder in USDT0', c6: 'x402 uploads are paid in USD₮0 on X Layer, checked on chain before Spool accepts them.',
+      hold: 'holder', cont: 'container', block: 'block', file: 'file', of: 'of', servers: 'servers', last: 'last check', backup: 'latest backup', open: 'open it', until: 'active until', parts: 'parts', price: 'price', payTo: 'pays', ago: 'ago', never: 'not yet', none: 'not on chain yet',
+      aHolder: 'Circuit holder wallet', aHolderW: 'Runs Spool; all of its transactions', aCont: 'Circuit container', aContW: 'Holds the server list and the DeWEB site', aCirc: 'TapeOut circuits (NFT)', aCircW: 'Circuit 1421.2.265 is one of these', aOpener: 'Container opener', aOpenerW: 'Opened the container (0.08 OKB once)', aReg: 'SiteRegistry', aRegW: 'Stores DeWEB files on chain', aBind: 'DomainBinding', aBindW: 'Turns the DeWEB name on', aUsdt: 'USD₮0', aUsdtW: 'Token agents pay with (x402)', aFact: 'Circuit factory', aFactW: 'Deploys TapeOut circuits',
+    },
+    zh: {
+      title: '在 X Layer 上核对 Spool', demo: '在线演示', again: '再核对一次', reading: '正在读取 X Layer…',
+      lede: '下面每一项都是打开这个页面时从 X Layer 和 TapeRelay 服务器上实时读出来的，没有一项是手写的。每个地址都可以自己去 OKLink 上查。',
+      checksT: '实时核对', checksS: 'Spool 说了什么，以及证明它的链上记录。', addrT: 'X Layer 上的地址', addrS: '链 ID 196，点开就是 OKLink。',
+      colName: '用途', colAddr: '地址', raw: '同样的数据也有 JSON 版，给脚本和智能体用：',
+      allOk: (n) => `${n} 项核对全部通过`, someBad: (n, t) => `${t} 项里有 ${n} 项需要注意`, readAt: (b, t) => `区块 ${b}，${t}`, err: '现在读不到 X Layer',
+      c1t: (c) => `电路 ${c} 存在，持有者就是运行 Spool 的钱包`, c1: '用 TapeKit 解析，并在多个 X Layer RPC 节点之间交叉核对。',
+      c2t: 'Spool 用到的每台服务器都登记在链上', c2: '持有者的服务器名单放在电路的容器里（TapeRelay 的发现文件），TapeKit 先按 SHA-256 核对，Spool 再比对。',
+      c3t: '每一块数据在每台服务器上都有完整副本', c3: 'Spool 的看护进程逐块向每台服务器确认，缺了就补。',
+      c4t: 'Spool 的文件目录备份在 TapeRelay 上', c4: '加密并用电路密钥签名，新的网关可以据此恢复。',
+      c5t: 'Spool 的控制台存放在 X Layer DeWEB 上', c5: '用电路自己的名字访问，打开时由 TapeKit 逐字节核对。',
+      c6t: '智能体付款以 USDT0 结算给电路持有者', c6: 'x402 上传用 X Layer 上的 USD₮0 付款，Spool 先在链上核对再接收。',
+      hold: '持有者', cont: '容器', block: '区块', file: '文件', of: '/', servers: '台服务器', last: '上次核对', backup: '最近备份', open: '打开', until: '有效期至', parts: '段', price: '价格', payTo: '收款', ago: '前', never: '还没有', none: '链上还没有',
+      aHolder: '电路持有者钱包', aHolderW: '运行 Spool；它的全部交易', aCont: '电路容器', aContW: '存放服务器名单和 DeWEB 网站', aCirc: 'TapeOut 电路（NFT）', aCircW: '电路 1421.2.265 是其中之一', aOpener: '容器开通合约', aOpenerW: '开通容器（一次 0.08 OKB）', aReg: 'SiteRegistry', aRegW: '在链上存放 DeWEB 文件', aBind: 'DomainBinding', aBindW: '开通 DeWEB 名字', aUsdt: 'USD₮0', aUsdtW: '智能体付款用的代币（x402）', aFact: '电路工厂', aFactW: '部署 TapeOut 电路',
+    },
+  };
+  let lang = 'en';
+  try { if (localStorage.getItem('spool-lang') === 'zh') lang = 'zh'; } catch {}
+  const t = (k, ...a) => { const v = T[lang][k]; return typeof v === 'function' ? v(...a) : v; };
+  const OK = 'https://www.oklink.com/xlayer/address/';
+  const short = (a) => a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '';
+  const ago = (ms) => { const s = Math.max(1, Math.round((Date.now() - ms) / 1000)); const v = s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`; return lang === 'zh' ? v + '前' : `${v} ago`; };
+  function h(tag, attrs = {}, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : String(k));
+    return e;
+  }
+  const icon = (id) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.innerHTML = `<use href="#${id}"/>`; return s; };
+  const ev = (...pairs) => h('div', { class: 'ev' }, pairs.map(([k, v]) => h('span', {}, h('b', {}, k + ' '), v)));
+  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+  let data = null;
+
+  function render() {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-t]').forEach((e) => { const v = T[lang][e.dataset.t]; if (typeof v === 'string') e.textContent = v; });
+    document.querySelectorAll('.lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+    if (!data) return;
+    const { v, p } = data;
+    const list = $('#checks'); list.replaceChildren();
+    const items = [];
+    if (v.error) items.push({ ok: false, title: t('err'), body: v.error });
+    else {
+      const circ = v.circuit.replace(/\.tape$/, '');
+      items.push({ ok: !!v.holder, title: t('c1t', circ), body: t('c1'), ev: ev([t('hold'), link(OK + v.holder, short(v.holder))], [t('cont'), link(OK + v.container, short(v.container))], [t('block'), v.block?.toLocaleString()]) });
+      const reg = v.servers.filter((s) => s.onChain).length;
+      items.push({ ok: v.ok, title: t('c2t'), body: t('c2'), ev: ev([t('servers'), `${reg} ${t('of')} ${v.servers.length}: ${v.servers.map((s) => s.name.split('.')[0]).join(', ')}`], ['SHA-256', (v.discovery.sha256 || '').slice(0, 16) + '…']) });
+      const k = p?.keeper;
+      items.push({ ok: k ? !!k.ok : null, title: t('c3t'), body: t('c3'), ev: ev([t('last'), k?.at ? ago(k.at) : t('never')], [t('servers'), String(p?.servers?.length ?? '–')]) });
+      const c = p?.checkpoint;
+      items.push({ ok: c ? true : null, title: t('c4t'), body: t('c4'), ev: ev([t('backup'), c?.at ? ago(c.at) : t('never')]) });
+      const ix = v.deweb?.index;
+      items.push({ ok: v.deweb?.active && !!ix, title: t('c5t'), body: t('c5'), ev: ix
+        ? ev([t('file'), `index.html, ${ix.size.toLocaleString()} bytes, ${ix.parts} ${t('parts')}`], ['SHA-256', ix.sha256.slice(0, 16) + '…'], [t('until'), String(new Date(v.deweb.paidUntil * 1000).getFullYear())], ['', link(v.deweb.url, t('open') + ' ↗')])
+        : ev([t('file'), t('none')]) });
+      const x = p?.x402;
+      items.push({ ok: x ? x.payTo?.toLowerCase() === v.holder.toLowerCase() : null, title: t('c6t'), body: t('c6'), ev: x ? ev([t('payTo'), link(OK + x.payTo, short(x.payTo))], [t('price'), `${x.usdtPerMiB} USDT / MiB`], ['', x.network]) : ev([t('payTo'), '–']) });
+    }
+    items.forEach((it, i) => {
+      const tick = h('div', { class: 'tick' + (it.ok === false ? ' no' : it.ok == null ? ' na' : '') }, icon(it.ok === false ? 'no' : it.ok == null ? 'na' : 'ok'));
+      const li = h('li', {}, tick, h('div', {}, h('h3', {}, it.title), h('p', {}, it.body), it.ev || ''));
+      list.append(li);
+      setTimeout(() => li.classList.add('in'), 60 + i * 90);
+    });
+    const counted = items.filter((i) => i.ok != null);
+    const bad = counted.filter((i) => !i.ok).length;
+    const vd = $('#verdict'); vd.className = 'verdict ' + (v.error || bad ? 'bad' : '');
+    vd.querySelector('.ring').replaceChildren(icon(v.error || bad ? 'no' : 'ok'));
+    $('#v-title').textContent = v.error ? t('err') : bad ? t('someBad', bad, counted.length) : t('allOk', counted.length);
+    $('#v-sub').textContent = v.block ? t('readAt', v.block.toLocaleString(), new Date(v.at).toLocaleString()) : '';
+
+    const rows = v.contracts ? [
+      ['aHolder', 'aHolderW', v.holder], ['aCont', 'aContW', v.container], ['aCirc', 'aCircW', v.contracts.circuits],
+      ['aReg', 'aRegW', v.contracts.siteRegistry], ['aBind', 'aBindW', v.contracts.domainBinding], ['aOpener', 'aOpenerW', v.contracts.opener],
+      ['aFact', 'aFactW', v.contracts.factory], ['aUsdt', 'aUsdtW', v.contracts.usdt0],
+    ].filter((r) => r[2]) : [];
+    $('#addrs').replaceChildren(...rows.map(([n, w, a]) => {
+      const cp = h('button', { class: 'copy', 'aria-label': 'Copy address' }, 'copy');
+      cp.addEventListener('click', async () => { try { await navigator.clipboard.writeText(a); cp.textContent = '✓'; setTimeout(() => (cp.textContent = 'copy'), 1200); } catch {} });
+      return h('tr', {}, h('td', {}, h('div', {}, t(n)), h('div', { class: 'what' }, t(w))), h('td', { class: 'addr' }, link(OK + a, a), cp));
+    }));
+  }
+
+  async function load(fresh) {
+    const btn = $('#again'); btn.disabled = true;
+    const vd = $('#verdict'); vd.className = 'verdict wait'; vd.querySelector('.ring').replaceChildren(icon('reel')); $('#v-title').textContent = t('reading');
+    try {
+      const [v, p] = await Promise.all([
+        fetch('/_spool/verify' + (fresh ? '?fresh=1' : ''), { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/_spool/public', { cache: 'no-store' }).then((r) => r.json()).catch(() => null),
+      ]);
+      data = { v, p };
+    } catch (e) { data = { v: { error: e.message }, p: null }; }
+    render();
+    btn.disabled = false;
+  }
+  document.querySelectorAll('.lang button').forEach((b) => b.addEventListener('click', () => { lang = b.dataset.lang; try { localStorage.setItem('spool-lang', lang); } catch {} render(); }));
+  $('#again').addEventListener('click', () => load(true));
+  render(); load(false);
+})();
+</script>
+</body>
+</html>

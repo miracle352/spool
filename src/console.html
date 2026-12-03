@@ -978,7 +978,8 @@
       else note.append(
         `Circuit ${v.circuit.replace(/\.tape$/, '')}, held by ${v.holder.slice(0, 6)}…${v.holder.slice(-4)}. Server list read from its container at block ${v.block?.toLocaleString() ?? '?'} and checked by SHA-256. `,
         v.deweb?.active ? el('span', {}, 'DeWEB site ', el('a', { href: v.deweb.url, target: '_blank', rel: 'noopener' }, 'live'), ` until ${new Date(v.deweb.paidUntil * 1000).getFullYear()}. `) : '',
-        el('a', { href: v.explorer, target: '_blank', rel: 'noopener' }, 'Container on OKLink'));
+        el('a', { href: v.explorer, target: '_blank', rel: 'noopener' }, 'Container on OKLink'), '. ',
+        el('a', { href: ENDPOINT + '/verify', target: '_blank', rel: 'noopener' }, 'See the full proof'));
     } catch (e) { $('#chain-card').hidden = false; $('#chain-big').textContent = 'Could not check'; $('#chain-note').textContent = e.message; }
     btn.disabled = false; btn.textContent = 'Check now';
   }

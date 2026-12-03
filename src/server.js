@@ -161,6 +161,8 @@ export class Spool {
       if (req.method === 'OPTIONS') return this.preflight(req, res);
       if (this.redirectToPublicHost(req, res, rawPath, rawQuery)) return;
       if (req.method === 'GET' && (rawPath === '/console' || rawPath === '/console/')) return await this.consolePage(res);
+      const signed = !!req.headers.authorization || /(^|&)(X-Amz-Signature|Signature)=/.test(rawQuery);
+      if (req.method === 'GET' && !signed && (rawPath === '/verify' || rawPath === '/verify/')) return await this.staticPage(res, 'verify.html');
       if (req.method === 'GET' && rawPath === '/' && !req.headers.authorization && !rawQuery && /text\/html/.test(req.headers.accept || '')) {
         return await this.staticPage(res, 'landing.html');
       }
@@ -697,7 +699,7 @@ export class Spool {
   redirectToPublicHost(req, res, rawPath, rawQuery) {
     const pub = this.publicUrl;
     if (!pub || req.method !== 'GET' || req.headers.authorization) return false;
-    const page = rawPath === '/console' || rawPath === '/console/' ||
+    const page = rawPath === '/console' || rawPath === '/console/' || rawPath === '/verify' || rawPath === '/verify/' ||
       (rawPath === '/' && !rawQuery && /text\/html/.test(req.headers.accept || ''));
     if (!page) return false;
     const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();

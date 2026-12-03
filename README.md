@@ -79,7 +79,8 @@ machine.
 `GET /_spool/verify` (also the **On X Layer** card in the console) reads the circuit's records from X Layer with
 TapeKit: who holds it, its container, and the server list the holder registered on chain (TapeRelay's discovery file,
 SHA-256 checked). Every server the gateway stores on must be in that list. It's public chain data, so anyone can run
-the check: [spoolhq.xyz/_spool/verify](https://spoolhq.xyz/_spool/verify).
+the check. Readable version with every X Layer address and OKLink links: [spoolhq.xyz/verify](https://spoolhq.xyz/verify)
+(JSON for scripts: [/_spool/verify](https://spoolhq.xyz/_spool/verify)).
 
 ## Publish to DeWEB
 
