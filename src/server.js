@@ -576,6 +576,10 @@ export class Spool {
     let payment;
     try { payment = await this.x402.verify(header, requirement); }
     catch (e) { this.note('x402-rejected', { size: len }); return send(402, this.x402.challenge(resource, len, e.message)); }
+    // Paying yourself moves nothing, so it isn't counted as a payment.
+    if (payment.payer?.toLowerCase() === String(this.x402.payTo).toLowerCase()) {
+      return send(402, this.x402.challenge(resource, len, 'this wallet is the one being paid; pay from a different wallet'));
+    }
     let decision;
     try {
       decision = this.enforceRule({ owner: false, testKey: false, agentPaid: true, keyActive: false, fitsQuota: false, sizeOk: len <= 100 * 1024 * 1024, ownBucket: bucket === this.x402.bucket, paused: this.uploadsPaused });
