@@ -1,4 +1,5 @@
 // Spool: an S3-compatible gateway in front of TapeRelay (or a local store with the same model).
+import { Policy } from './policy.js';
 import { createServer } from 'node:http';
 import { randomBytes, createHash } from 'node:crypto';
 import { mkdir, writeFile, rm, open } from 'node:fs/promises';
@@ -49,6 +50,8 @@ export class Spool {
    */
   constructor(opts) {
     Object.assign(this, opts);
+    this.policy ??= new Policy();
+    this.uploadsPaused ??= /^(1|true|yes|on)$/i.test(process.env.SPOOL_PAUSE_UPLOADS || '');
     this.region ??= 'us-east-1';
     this.log ??= () => {};
     this.inflight = 0;
@@ -168,6 +171,7 @@ export class Spool {
       }
       if (req.method === 'GET' && rawPath === '/_spool/public') return this.publicStatus(res);
       if (req.method === 'GET' && rawPath === '/_spool/verify') return await this.verifyOnChain(res, rawQuery);
+      if (req.method === 'GET' && rawPath === '/_spool/policy') return this.sendJson(res, 200, this.policyStatus());
       if (req.method === 'GET' && rawPath === '/favicon.ico') {
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#172031"><circle cx="12" cy="12" r="10.5" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/><circle cx="12" cy="5.5" r="1.6" stroke-width="1.4"/><circle cx="17.6" cy="15.2" r="1.6" stroke-width="1.4"/><circle cx="6.4" cy="15.2" r="1.6" stroke-width="1.4"/></svg>';
         res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }); return res.end(svg);
@@ -188,12 +192,21 @@ export class Spool {
       if (bucket && this.readOnlyKeys?.has(auth.accessKey) && this.isTrialBucket(bucket)) {
         throw new S3Error('NoSuchBucket', 'The specified bucket does not exist', 404);
       }
+      let facts = null;
       if (trial) {
-        this.trials.check(trial, { method: req.method, bucket, key, query, headers: req.headers, makeError: (c, m, st) => new S3Error(c, m, st) });
+        facts = this.trials.check(trial, { method: req.method, bucket, key, query, headers: req.headers, makeError: (c, m, st) => new S3Error(c, m, st) });
         auth.trial = trial;
       }
       if (this.readOnlyKeys?.has(auth.accessKey) && req.method !== 'GET' && req.method !== 'HEAD') {
         throw new S3Error('AccessDenied', 'This is a read-only demo key: it can browse and download, but not upload or delete.', 403);
+      }
+      if (req.method === 'PUT' && key) {
+        // Every upload goes through Spool's upload rule (and its circuit on X Layer, once taped out).
+        this.enforceRule({
+          owner: !trial, testKey: !!trial, agentPaid: false,
+          keyActive: !!facts?.keyActive, fitsQuota: !!facts?.fitsQuota, sizeOk: !!facts?.sizeOk, ownBucket: !!facts?.ownBucket,
+          paused: this.uploadsPaused,
+        }, facts);
       }
       await this.dispatch(req, res, { bucket, key, query, auth });
     } catch (e) {
@@ -558,6 +571,9 @@ export class Spool {
     let payment;
     try { payment = await this.x402.verify(header, requirement); }
     catch (e) { this.note('x402-rejected', { size: len }); return send(402, this.x402.challenge(resource, len, e.message)); }
+    try {
+      this.enforceRule({ owner: false, testKey: false, agentPaid: true, keyActive: false, fitsQuota: false, sizeOk: len <= 100 * 1024 * 1024, ownBucket: bucket === this.x402.bucket, paused: this.uploadsPaused });
+    } catch (e) { return send(e.status || 403, { error: e.message }); }
     if (!this.catalog.bucket(bucket)) this.catalog.createBucket(bucket, 'private');
     res.setHeader('X-PAYMENT-RESPONSE', Buffer.from(JSON.stringify({ success: true, network: 'eip155:196', payer: payment.payer, transaction: null, settlement: 'pending' })).toString('base64'));
     res.setHeader('Access-Control-Expose-Headers', 'ETag, X-PAYMENT-RESPONSE');
@@ -709,6 +725,36 @@ export class Spool {
     return true;
   }
 
+  /**
+   * Decide an upload with Spool's upload rule. Both the plain-code rule and the circuit's answer read from X Layer
+   * must allow it; if they ever disagree, the upload is refused and the disagreement is counted.
+   */
+  enforceRule(bits, facts = null) {
+    const d = this.policy.decide(bits);
+    const s = (this.ruleStats ??= { decided: 0, allowed: 0, denied: 0, byCircuit: 0, disagreements: 0 });
+    s.decided++; if (d.onChain) s.byCircuit++;
+    if (d.circuit !== null && d.circuit !== d.mirror) s.disagreements++;
+    if (d.allow) { s.allowed++; return d; }
+    s.denied++;
+    if (bits.paused) throw new S3Error('AccessDenied', 'Uploads are paused on this gateway for now.', 503);
+    if (d.mirror && d.circuit === false) throw new S3Error('AccessDenied', 'The upload rule on X Layer refused this upload.', 403);
+    if (bits.testKey && !bits.keyActive) throw new S3Error('AccessDenied', 'This test key has expired. Get a new one at the website.', 403);
+    if (bits.testKey && facts && !facts.lengthKnown) throw new S3Error('MissingContentLength', 'Uploads with a test key need a Content-Length.', 411);
+    if (bits.testKey && !bits.fitsQuota) throw new S3Error('QuotaExceeded', `This test key holds up to ${Math.round((facts?.quota || 0) / (1 << 20))} MiB. Delete something first.`, 403);
+    if (bits.testKey && !bits.sizeOk) throw new S3Error('MissingContentLength', 'Uploads with a test key need a Content-Length.', 411);
+    throw new S3Error('AccessDenied', 'Spool\'s upload rule does not allow this upload.', 403);
+  }
+
+  policyStatus() {
+    return { ...this.policy.describe(), record: this.catalog.policy || null, paused: !!this.uploadsPaused, decisions: this.ruleStats || { decided: 0, allowed: 0, denied: 0, byCircuit: 0, disagreements: 0 } };
+  }
+
+  sendJson(res, status, obj) {
+    const b = Buffer.from(JSON.stringify(obj));
+    res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': b.length, 'Cache-Control': 'no-store' });
+    res.end(b);
+  }
+
   /** Buckets that belong to self-serve test keys: private to their key and the owner, hidden from the public demo key. */
   isTrialBucket(name) {
     if (!name) return false;
@@ -853,6 +899,27 @@ export class Spool {
         return send(200, await this.deweb.plan(files));
       } catch (err) {
         console.error('deweb plan failed:', err);
+        return send(400, { error: err.message });
+      }
+    }
+    if (rawPath === '/_spool/policy/plan' || rawPath === '/_spool/policy/record') {
+      if (this.readOnlyKeys?.has(who.accessKey)) throw new S3Error('AccessDenied', 'Taping out the upload rule needs the owner\'s keys.', 403);
+      const be = this.backend.describe();
+      if (be.kind !== 'taperelay' || !be.account || /devnode|local/i.test(be.network || '')) return send(400, { error: 'The upload rule goes on X Layer, so this gateway must run on your X Layer circuit.' });
+      try {
+        this.verifier ??= new (await import('./verify.js')).Verifier({ account: be.account, servers: be.servers });
+        const { holder } = await this.verifier.check();
+        const { planTapeout, findTapedOut } = await import('./policy.js');
+        if (rawPath === '/_spool/policy/plan') return send(200, { ...(await planTapeout({ holder })), current: this.policyStatus() });
+        if (req.method !== 'POST') return send(405, { error: 'Use POST.' });
+        const found = q.get('tx') ? await findTapedOut(q.get('tx'), { holder }) : { circuits: q.get('circuits'), id: Number(q.get('id')) };
+        await this.policy.load(found);
+        if (this.policy.circuit.owner.toLowerCase() !== holder.toLowerCase()) throw new Error('That circuit is not held by the circuit holder.');
+        this.catalog.policy = { circuits: found.circuits, id: found.id, tx: found.tx || null, at: Date.now() };
+        this.catalog.save();
+        this.note('policy', { circuit: `${found.circuits}#${found.id}` });
+        return send(200, this.policyStatus());
+      } catch (err) {
         return send(400, { error: err.message });
       }
     }

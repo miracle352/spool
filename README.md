@@ -82,6 +82,20 @@ SHA-256 checked). Every server the gateway stores on must be in that list. It's 
 the check. Readable version with every X Layer address and OKLink links: [spoolhq.xyz/verify](https://spoolhq.xyz/verify)
 (JSON for scripts: [/_spool/verify](https://spoolhq.xyz/_spool/verify)).
 
+## The upload rule is a TapeOut circuit
+
+Every upload is decided by one rule over 8 yes/no facts (owner key, test key, paid agent, key not expired, fits the
+quota, right size, own bucket, uploads paused). The rule is a 19-gate NAND circuit ([src/policy.js](src/policy.js)),
+taped out on X Layer from the console with the circuit holder's wallet: anyone can read it, and nobody can quietly
+change who may write, quotas or what agents pay for. The gateway reads all 256 answers from the chain at startup and
+allows an upload only when the circuit and the same rule in plain code agree; a circuit that answers differently, or
+a different netlist, is refused ([checks](test/policy.mjs)). The live circuit and its answers are on
+[spoolhq.xyz/verify](https://spoolhq.xyz/verify) and [/_spool/policy](https://spoolhq.xyz/_spool/policy).
+
+Making a whole new TapeOut processor now costs 0.1 BEM through the factory, so the rule is taped out on an existing
+public processor that sells NAND gates for OKB (about 0.002 OKB in total). The circuit and its NFT belong to the
+circuit holder, and a taped-out netlist can't be changed by anyone.
+
 ## Publish to DeWEB
 
 In the console, **Publish to DeWEB** turns the files in a bucket (or Spool's own console) into a website on X Layer
@@ -150,6 +164,7 @@ python3 test/compat_boto3.py http://localhost:9000 <access key> <secret key>
 node test/share-roundtrip.mjs      # share links open with the official TapeRelay client
 python3 test/trials.py http://localhost:9000 <access key> <secret key>  # test keys stay in their own bucket
 node test/footgun-dedup-delete.mjs # the TapeRelay delete bug Spool prevents
+node test/policy.mjs               # the upload rule circuit agrees with the rule on all 256 inputs
 ```
 
 ### Uploading from cloud servers to spoolhq.xyz

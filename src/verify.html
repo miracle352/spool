@@ -145,6 +145,9 @@
       c4t: "Spool's file catalog is backed up on TapeRelay", c4: 'Encrypted, and signed with the circuit key, so a new gateway can restore it.',
       c5t: "Spool's console is stored on X Layer DeWEB", c5: 'Served at the circuit\'s own name and checked byte by byte by TapeKit when someone opens it.',
       c6t: 'Agent payments settle to the circuit holder in USDT0', c6: 'x402 uploads are paid in USD₮0 on X Layer, checked on chain before Spool accepts them.',
+      c7t: "Spool's upload rule is a public TapeOut circuit", c7: 'Every upload is allowed only when this NAND circuit on X Layer and the gateway\'s own copy of the rule agree. All 256 possible inputs are read from the chain and compared.',
+      circuit: 'circuit', on: 'on', gates: 'NAND gates', answers: 'answers', match: 'match', decided: 'uploads decided', notYet: 'not taped out yet',
+      aRule: 'Upload rule processor', aRuleW: "Holds Spool's upload rule circuit (NFT held by the circuit holder)",
       hold: 'holder', cont: 'container', block: 'block', file: 'file', of: 'of', servers: 'servers', last: 'last check', backup: 'latest backup', open: 'open it', until: 'active until', parts: 'parts', price: 'price', payTo: 'pays', ago: 'ago', never: 'not yet', none: 'not on chain yet',
       aHolder: 'Circuit holder wallet', aHolderW: 'Runs Spool; all of its transactions', aCont: 'Circuit container', aContW: 'Holds the server list and the DeWEB site', aCirc: 'TapeOut circuits (NFT)', aCircW: 'Circuit 1421.2.265 is one of these', aOpener: 'Container opener', aOpenerW: 'Opened the container (0.08 OKB once)', aReg: 'SiteRegistry', aRegW: 'Stores DeWEB files on chain', aBind: 'DomainBinding', aBindW: 'Turns the DeWEB name on', aUsdt: 'USD₮0', aUsdtW: 'Token agents pay with (x402)', aFact: 'Circuit factory', aFactW: 'Deploys TapeOut circuits',
     },
@@ -160,6 +163,9 @@
       c4t: 'Spool 的文件目录备份在 TapeRelay 上', c4: '加密并用电路密钥签名，新的网关可以据此恢复。',
       c5t: 'Spool 的控制台存放在 X Layer DeWEB 上', c5: '用电路自己的名字访问，打开时由 TapeKit 逐字节核对。',
       c6t: '智能体付款以 USDT0 结算给电路持有者', c6: 'x402 上传用 X Layer 上的 USD₮0 付款，Spool 先在链上核对再接收。',
+      c7t: 'Spool 的上传规则是一个公开的 TapeOut 电路', c7: '每次上传都要 X Layer 上这个 NAND 电路和网关自己的规则同时同意才放行。256 种输入的答案全部从链上读出来逐一比对。',
+      circuit: '电路', on: '在', gates: '个 NAND 门', answers: '个答案', match: '一致', decided: '次上传由它决定', notYet: '还没有上链',
+      aRule: '上传规则所在的处理器', aRuleW: 'Spool 上传规则电路所在处（NFT 由电路持有者持有）',
       hold: '持有者', cont: '容器', block: '区块', file: '文件', of: '/', servers: '台服务器', last: '上次核对', backup: '最近备份', open: '打开', until: '有效期至', parts: '段', price: '价格', payTo: '收款', ago: '前', never: '还没有', none: '链上还没有',
       aHolder: '电路持有者钱包', aHolderW: '运行 Spool；它的全部交易', aCont: '电路容器', aContW: '存放服务器名单和 DeWEB 网站', aCirc: 'TapeOut 电路（NFT）', aCircW: '电路 1421.2.265 是其中之一', aOpener: '容器开通合约', aOpenerW: '开通容器（一次 0.08 OKB）', aReg: 'SiteRegistry', aRegW: '在链上存放 DeWEB 文件', aBind: 'DomainBinding', aBindW: '开通 DeWEB 名字', aUsdt: 'USD₮0', aUsdtW: '智能体付款用的代币（x402）', aFact: '电路工厂', aFactW: '部署 TapeOut 电路',
     },
@@ -179,7 +185,7 @@
   const icon = (id) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.innerHTML = `<use href="#${id}"/>`; return s; };
   const ev = (...pairs) => h('div', { class: 'ev' }, pairs.map(([k, v]) => h('span', {}, h('b', {}, k + ' '), v)));
   const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
-  let data = null;
+  let data = null, pol = null;
 
   function render() {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
@@ -203,6 +209,10 @@
       items.push({ ok: v.deweb?.active && !!ix, title: t('c5t'), body: t('c5'), ev: ix
         ? ev([t('file'), `index.html, ${ix.size.toLocaleString()} bytes, ${ix.parts} ${t('parts')}`], ['SHA-256', ix.sha256.slice(0, 16) + '…'], [t('until'), String(new Date(v.deweb.paidUntil * 1000).getFullYear())], ['', link(v.deweb.url, t('open') + ' ↗')])
         : ev([t('file'), t('none')]) });
+      const rc = pol?.circuit;
+      items.push({ ok: rc ? pol.vectorsChecked === 256 : null, title: t('c7t'), body: t('c7'), ev: rc
+        ? ev([t('circuit'), link(OK + rc.circuits, `#${rc.id} ${t('on')} ${short(rc.circuits)}`)], [t('gates'), String(pol.gates)], [t('answers'), `${pol.vectorsChecked}/256 ${t('match')}`], [t('decided'), (pol.decisions?.byCircuit ?? 0).toLocaleString()])
+        : ev([t('circuit'), t('notYet')], [t('gates'), String(pol?.gates ?? '–')]) });
       const x = p?.x402;
       items.push({ ok: x ? x.payTo?.toLowerCase() === v.holder.toLowerCase() : null, title: t('c6t'), body: t('c6'), ev: x ? ev([t('payTo'), link(OK + x.payTo, short(x.payTo))], [t('price'), `${x.usdtPerMiB} USDT / MiB`], ['', x.network]) : ev([t('payTo'), '–']) });
     }
@@ -223,6 +233,7 @@
       ['aHolder', 'aHolderW', v.holder], ['aCont', 'aContW', v.container], ['aCirc', 'aCircW', v.contracts.circuits],
       ['aReg', 'aRegW', v.contracts.siteRegistry], ['aBind', 'aBindW', v.contracts.domainBinding], ['aOpener', 'aOpenerW', v.contracts.opener],
       ['aFact', 'aFactW', v.contracts.factory], ['aUsdt', 'aUsdtW', v.contracts.usdt0],
+      ...(pol?.circuit ? [['aRule', 'aRuleW', pol.circuit.circuits]] : []),
     ].filter((r) => r[2]) : [];
     $('#addrs').replaceChildren(...rows.map(([n, w, a]) => {
       const cp = h('button', { class: 'copy', 'aria-label': 'Copy address' }, 'copy');
@@ -238,7 +249,8 @@
       const [v, p] = await Promise.all([
         fetch('/_spool/verify' + (fresh ? '?fresh=1' : ''), { cache: 'no-store' }).then((r) => r.json()),
         fetch('/_spool/public', { cache: 'no-store' }).then((r) => r.json()).catch(() => null),
-      ]);
+        fetch('/_spool/policy', { cache: 'no-store' }).then((r) => r.json()).catch(() => null),
+      ]).then(([a, b, c]) => { pol = c; return [a, b]; });
       data = { v, p };
     } catch (e) { data = { v: { error: e.message }, p: null }; }
     render();

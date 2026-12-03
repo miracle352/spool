@@ -111,6 +111,15 @@ const spool = new Spool({
   baseDomain: values.domain || undefined,
   log: values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a),
 });
+// Spool's upload rule: load the circuit taped out on X Layer (recorded in the catalog, or SPOOL_POLICY=0xprocessor:id).
+{
+  const fromEnv = (process.env.SPOOL_POLICY || '').match(/^(0x[0-9a-fA-F]{40}):(\d+)$/);
+  const at = fromEnv ? { circuits: fromEnv[1], id: Number(fromEnv[2]) } : catalog.policy;
+  if (at) {
+    spool.policy.load(at).then((d) => console.log(`Upload rule: circuit #${d.circuit.id} on ${d.circuit.circuits}, all ${d.vectorsChecked} answers match`))
+      .catch((e) => { spool.policy.error = e.message; console.error('Upload rule circuit could not be loaded, using the plain rule only:', e.message); });
+  }
+}
 const { Trials } = await import('./trials.js');
 spool.trials = Trials.fromEnv(catalog);
 if (spool.trials) {

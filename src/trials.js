@@ -52,9 +52,13 @@ export class Trials {
     return { accessKey, ...t };
   }
 
-  /** Throw an S3-style error unless a test key may make this request. */
+  /**
+   * Throw an S3-style error for requests a test key may never make. For uploads, return the facts the upload rule
+   * needs ({ keyActive, fitsQuota, sizeOk, ownBucket }); the gateway's rule (and its on-chain circuit) decides.
+   */
   check(t, { method, bucket, key, query, headers, makeError }) {
-    if (t.expires <= Date.now()) throw makeError('AccessDenied', 'This test key has expired. Get a new one at the website.', 403);
+    const upload = method === 'PUT' && !!key;
+    if (t.expires <= Date.now() && !upload) throw makeError('AccessDenied', 'This test key has expired. Get a new one at the website.', 403);
     if (!bucket) return; // ListBuckets is filtered to the key's own bucket
     if (bucket !== t.bucket) throw makeError('AccessDenied', `A test key can only use its own bucket, ${t.bucket}.`, 403);
     if (!key && (method === 'PUT' || method === 'DELETE')) throw makeError('AccessDenied', 'Test keys come with one bucket that can\'t be created or deleted.', 403);
@@ -66,18 +70,17 @@ export class Trials {
       const b = decodeURIComponent(String(src).replace(/^\//, '').split('/')[0]);
       if (b !== t.bucket) throw makeError('AccessDenied', 'A test key can only copy within its own bucket.', 403);
     }
-    if (method === 'PUT' && key) {
+    if (upload) {
       let incoming = Number(headers['x-amz-decoded-content-length'] ?? headers['content-length']);
       if (src) {
         const parts = decodeURIComponent(String(src).replace(/^\//, '').split('?')[0]).split('/');
         incoming = this.catalog.bucket(parts[0])?.objects.get(parts.slice(1).join('/'))?.size ?? 0;
       }
-      if (!Number.isFinite(incoming)) throw makeError('MissingContentLength', 'Uploads with a test key need a Content-Length.', 411);
+      const sizeOk = Number.isFinite(incoming) && incoming >= 0 && incoming <= t.quota;
       const replaced = query.has('uploadId') ? 0 : this.catalog.bucket(bucket)?.objects.get(key)?.size || 0;
-      if (this.used(t) - replaced + incoming > t.quota) {
-        throw makeError('QuotaExceeded', `This test key holds up to ${Math.round(t.quota / (1 << 20))} MiB. Delete something first.`, 403);
-      }
+      return { lengthKnown: Number.isFinite(incoming), keyActive: t.expires > Date.now(), sizeOk, fitsQuota: sizeOk && this.used(t) - replaced + incoming <= t.quota, ownBucket: bucket === t.bucket, quota: t.quota };
     }
+    return null;
   }
 
   /** Empty and remove expired test buckets. Returns hashes no longer used by anything. */

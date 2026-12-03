@@ -188,6 +188,11 @@
   .chainlist li b.no { color: var(--danger); }
   .chain p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
   .chain p a { color: var(--signal); }
+  .rule-line { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .rule-line b { color: var(--verified); font-weight: 600; }
+  .rule-line b.wait { color: var(--signal); }
+  #rule-btn { margin-top: 10px; }
+  .rule-words { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; display: grid; gap: 4px; }
   .trial-card { border-color: rgba(242, 165, 65, 0.35); background: linear-gradient(180deg, rgba(242, 165, 65, 0.08), transparent); }
   .trial-card p { margin: 0; font-size: 13px; color: var(--muted); }
   .trial-card .big { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
@@ -340,6 +345,8 @@
         <div class="big" id="chain-big">–</div>
         <ul class="chainlist" id="chain-list"></ul>
         <p id="chain-note"></p>
+        <div class="rule-line" id="rule-line"></div>
+        <button class="btn small owner-only" id="rule-btn" hidden>Put the upload rule on X Layer</button>
       </div>
       <div class="card stats">
         <h2 id="stats-title">This gateway</h2>
@@ -391,6 +398,24 @@
     <button class="btn primary" id="dw-go" disabled>Publish</button>
   </div>
   <div class="row"><button class="btn" id="dw-close">Close</button></div>
+</dialog>
+
+<dialog id="rule-dialog">
+  <h2>Put the upload rule on X Layer</h2>
+  <p class="muted">Every upload through Spool is decided by one rule. Taped out as a TapeOut circuit, anyone can read it on chain and nobody, you included, can quietly change it. The gateway then allows an upload only when the circuit and its own copy of the rule agree.</p>
+  <ul class="rule-words">
+    <li>Nothing goes through while uploads are paused.</li>
+    <li>The owner's keys can always upload.</li>
+    <li>A test key can upload only to its own bucket, before it expires, within its quota.</li>
+    <li>A paying agent can upload only to the agents bucket, within what it paid for.</li>
+  </ul>
+  <div id="rule-out" class="dw-out" hidden></div>
+  <div class="row" id="rule-actions" hidden>
+    <span class="muted" id="rule-wallet" style="margin-right:auto;font-size:13px"></span>
+    <button class="btn" id="rule-connect">Connect wallet</button>
+    <button class="btn primary" id="rule-go" disabled>Tape out</button>
+  </div>
+  <div class="row"><button class="btn" id="rule-check">Check what it takes</button><button class="btn" id="rule-close">Close</button></div>
 </dialog>
 
 <dialog id="keys-dialog">
@@ -965,6 +990,7 @@
     try {
       const v = await (await fetch(ENDPOINT + '/_spool/verify' + (fresh ? '?fresh=1' : ''), { cache: 'no-store' })).json();
       if (v.unavailable) { $('#chain-card').hidden = true; return; }
+      state.chainHolder = v.holder; loadRule();
       $('#chain-card').hidden = false;
       const big = $('#chain-big'); big.replaceChildren();
       const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); mark.setAttribute('viewBox', '0 0 24 24'); mark.setAttribute('fill', 'none'); mark.setAttribute('stroke', 'currentColor'); mark.setAttribute('stroke-width', '2.4'); mark.setAttribute('stroke-linecap', 'round'); mark.setAttribute('stroke-linejoin', 'round');
@@ -984,6 +1010,79 @@
     btn.disabled = false; btn.textContent = 'Check now';
   }
   $('#chain-btn').addEventListener('click', () => loadChain(true));
+  async function loadRule() {
+    try {
+      const r = await (await fetch(ENDPOINT + '/_spool/policy', { cache: 'no-store' })).json();
+      const line = $('#rule-line'); line.replaceChildren();
+      if (r.circuit) {
+        line.append(el('b', {}, 'Upload rule on chain. '), `Circuit #${r.circuit.id} (${r.gates} NAND gates); all 256 answers match the gateway's rule. ${r.decisions.byCircuit.toLocaleString()} upload${r.decisions.byCircuit === 1 ? '' : 's'} decided by it since the last restart.`);
+        $('#rule-btn').hidden = true;
+      } else {
+        line.append(el('b', { class: 'wait' }, 'Upload rule not on chain yet. '), `It runs in the gateway only (${r.gates} gates, ready to tape out).`);
+        $('#rule-btn').hidden = !!state.status?.readOnly || !!state.status?.trial;
+      }
+    } catch { /* optional */ }
+  }
+  let rl = { plan: null, account: null, busy: false };
+  function ruleWallet() {
+    const p = rl.plan; if (!p) return;
+    const w = wallet();
+    if (!w) { $('#rule-wallet').textContent = 'No wallet found. Open this page in a browser with OKX Wallet.'; $('#rule-go').disabled = true; $('#rule-connect').hidden = true; return; }
+    $('#rule-connect').hidden = !!rl.account;
+    const holder = (dw.plan?.site?.holder || state.chainHolder || '').toLowerCase();
+    const ok = rl.account && (!holder || rl.account.toLowerCase() === holder);
+    $('#rule-wallet').textContent = !rl.account ? 'Connect the wallet that holds your circuit.' : ok ? `Connected ${short(rl.account)}.` : `Connected ${short(rl.account)}, but your circuit belongs to ${short(holder)}. Switch accounts.`;
+    $('#rule-go').disabled = !ok || rl.busy;
+  }
+  async function rulePlan() {
+    const b = $('#rule-check'); b.disabled = true; b.textContent = 'Reading X Layer…';
+    const box = $('#rule-out'); box.hidden = false;
+    try {
+      const r = await (await s3('GET', '/_spool/policy/plan', {})).json();
+      if (r.error) throw new Error(r.error);
+      rl.plan = r;
+      box.replaceChildren(el('dl', { class: 'sum' },
+        el('dt', {}, 'Circuit'), el('dd', {}, `Spool upload rule, ${r.gates} NAND gates, 8 inputs`),
+        el('dt', {}, 'Processor'), el('dd', {}, `${r.processor.name || 'processor'} (${short(r.processor.address)}), public TapeOut processor that sells gates for OKB`),
+        el('dt', {}, 'Transactions'), el('dd', {}, r.txs.map((t) => t.label).join('; ')),
+        el('dt', {}, 'Cost'), el('dd', {}, `${r.cost.fees.toFixed(6)} OKB in TapeOut fees + about ${r.cost.gas.toFixed(6)} OKB gas = ${r.cost.total.toFixed(6)} OKB`),
+        el('dt', {}, 'Your wallet'), el('dd', {}, `${r.balance.toFixed(6)} OKB`),
+        el('dt', {}, 'Checked'), el('dd', {}, r.simulated ? 'buying the gates was simulated from your wallet on X Layer and goes through' : 'not simulated')));
+      $('#rule-actions').hidden = false; $('#rule-go').textContent = `Tape out (${r.txs.length} transaction${r.txs.length === 1 ? '' : 's'}, ${r.cost.total.toFixed(4)} OKB)`;
+      ruleWallet();
+    } catch (e) { box.replaceChildren(el('p', { class: 'bad', style: 'margin:0' }, e.message)); }
+    b.disabled = false; b.textContent = 'Check again';
+  }
+  async function ruleConnect() { await dwConnect(); rl.account = dw.account; ruleWallet(); }
+  async function ruleGo() {
+    const w = wallet(), p = rl.plan; if (!w || !p) return;
+    rl.busy = true; ruleWallet();
+    const list = el('ol', {}, p.txs.map((t) => el('li', {}, t.label)));
+    $('#rule-out').append(list);
+    try {
+      if ((await w.request({ method: 'eth_chainId' })) !== '0xc4') throw new Error('Switch your wallet to X Layer first.');
+      let last = null;
+      for (let i = 0; i < p.txs.length; i++) {
+        const li = list.children[i]; li.className = 'now';
+        const t = p.txs[i];
+        const hash = await w.request({ method: 'eth_sendTransaction', params: [{ from: rl.account, to: t.to, data: t.data, value: t.value }] });
+        let rc = null;
+        for (let k = 0; k < 120 && !rc; k++) { await new Promise((r) => setTimeout(r, 1500)); rc = await w.request({ method: 'eth_getTransactionReceipt', params: [hash] }); }
+        if (!rc || rc.status !== '0x1') throw new Error(`Transaction ${i + 1} did not go through (${hash}). Press Check again: anything already bought is kept.`);
+        li.className = 'done'; li.textContent = `${t.label}  ✓`; last = hash;
+      }
+      const r = await (await s3('POST', '/_spool/policy/record', { tx: last })).json();
+      if (r.error) throw new Error(r.error);
+      $('#rule-out').append(el('p', { class: 'ok', style: 'margin:0' }, `Done. Spool's upload rule is circuit #${r.circuit.id} on X Layer, and all 256 answers match.`));
+      toast('Upload rule is on X Layer'); loadRule();
+    } catch (e) { toast(e.message || 'Stopped', true); $('#rule-out').append(el('p', { class: 'bad', style: 'margin:0' }, e.message || 'Stopped')); }
+    rl.busy = false; ruleWallet();
+  }
+  $('#rule-btn').addEventListener('click', () => { $('#rule-out').hidden = true; $('#rule-actions').hidden = true; $('#rule-check').textContent = 'Check what it takes'; $('#rule-dialog').showModal(); });
+  $('#rule-check').addEventListener('click', rulePlan);
+  $('#rule-connect').addEventListener('click', ruleConnect);
+  $('#rule-go').addEventListener('click', ruleGo);
+  $('#rule-close').addEventListener('click', () => $('#rule-dialog').close());
 
   // ---------- publish to DeWEB ----------
   // The gateway plans (reads the chain with TapeKit, returns the exact transactions); the wallet signs and sends them.
