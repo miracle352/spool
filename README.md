@@ -1,5 +1,7 @@
 # Spool
 
+[![tests](https://github.com/miracle352/spool/actions/workflows/tests.yml/badge.svg)](https://github.com/miracle352/spool/actions/workflows/tests.yml)
+
 **Any app that speaks S3 can store its files on TapeRelay, on X Layer, by changing one URL.**
 
 **Live on X Layer mainnet:** [spoolhq.xyz](https://spoolhq.xyz) · [open the demo console](https://spoolhq.xyz/console?demo=1)
@@ -157,6 +159,8 @@ delimiters, unicode keys, copy, cross-mode copy, safe delete of deduplicated con
 transfers, presigned GET/PUT, bad signatures, batch delete. All pass against the local store, one devnode and three
 devnodes. The AWS CLI's `mb`, `sync` (both directions, re-sync is a no-op), `cp` of a 30 MB file (multipart),
 `mv`, `rm --recursive` and `rb` pass too.
+
+`npm test` runs every suite below against a fresh local gateway. GitHub runs it on every push (badge at the top).
 
 ```bash
 node src/cli.js dev --port 9000 &

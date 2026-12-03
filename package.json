@@ -12,7 +12,8 @@
   "scripts": {
     "start": "node src/cli.js serve",
     "dev": "node src/cli.js dev",
-    "footgun": "node test/footgun-dedup-delete.mjs"
+    "footgun": "node test/footgun-dedup-delete.mjs",
+    "test": "bash test/run-all.sh"
   },
   "license": "MIT",
   "dependencies": {
