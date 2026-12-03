@@ -208,7 +208,6 @@
   .keyrow span { color: var(--muted); }
   .keyrow code { font: 13px var(--mono); background: var(--deep); border: 1px solid var(--line); padding: 7px 10px; border-radius: var(--radius-s); overflow-wrap: anywhere; }
   .warn { font-size: 13px; color: var(--signal); margin: 0; }
-  .signin .trial-btn { width: 100%; justify-content: center; margin-top: 10px; }
   @media (max-width: 560px) { .keyrow { grid-template-columns: minmax(0, 1fr) auto; } .keyrow span { grid-column: 1 / -1; } }
   .preview { background: var(--deep); display: grid; place-items: center; min-height: 0; margin: 14px 18px 0; border-radius: var(--radius-s); overflow: hidden; border: 1px solid var(--line); }
   .preview:empty { display: none; }
@@ -252,13 +251,6 @@
   .toast.error { background: var(--danger); color: #1a0d0a; }
 
   /* sign-in */
-  .signin { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 0%, rgba(242, 165, 65, 0.08), transparent 60%); }
-  .signin form { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 34px; width: 100%; max-width: 430px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); }
-  .signin .reel { width: 40px; height: 40px; color: var(--signal); }
-  .signin h1 { margin: 14px 0 6px; font-size: 28px; letter-spacing: -0.02em; }
-  .signin p { margin: 0; color: var(--muted); }
-  .signin .alt { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; }
-  .signin .alt a { color: var(--signal); }
 
   @media (max-width: 1100px) { .browser.with-detail { grid-template-columns: minmax(0, 1fr) 340px; } }
   @media (max-width: 900px) {
@@ -280,10 +272,63 @@
     #connect-btn, #tour-btn-console { display: none; }
     .filter { flex: 1; } .filter input { width: 100%; }
   }
+  /* Sign-in: the gateway's servers on the left, the ways in on the right. */
+  .signin { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 0.9fr); }
+  .si-stage { position: relative; display: flex; flex-direction: column; padding: 34px 56px 44px; border-right: 1px solid var(--line); overflow: hidden;
+    background: radial-gradient(ellipse 90% 60% at 20% 110%, rgba(242, 165, 65, 0.10), transparent 60%), var(--bg); }
+  .si-top { display: flex; align-items: center; justify-content: space-between; }
+  .si-mark { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 800; font-size: 21px; letter-spacing: -0.02em; }
+  .si-mark .reel { width: 26px; height: 26px; color: var(--signal); }
+  .si-copy { margin-top: auto; padding-top: 56px; max-width: 34rem; }
+  .si-copy h1 { margin: 0 0 12px; font-size: clamp(38px, 4.6vw, 64px); line-height: 0.98; letter-spacing: -0.045em; font-weight: 800; }
+  .si-lede { margin: 0; color: var(--muted); font-size: 17px; line-height: 1.5; max-width: 30rem; }
+  .si-tracks { margin: 40px 0 0; display: grid; gap: 14px; }
+  .si-track { display: grid; grid-template-columns: 158px minmax(0, 1fr) auto; align-items: center; gap: 16px; }
+  .si-track .name { font: 12.5px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .si-track .tape { position: relative; height: 22px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; padding: 4px; border-radius: 6px;
+    background: var(--deep); border: 1px solid var(--line); overflow: hidden; }
+  .si-track .tape i { border-radius: 2px; background: var(--line-strong); }
+  .si-track .tape i.on { background: var(--verified); opacity: 0.85; }
+  .si-track .tape i.miss { background: transparent; outline: 1px dashed var(--danger); outline-offset: -1px; }
+  .si-track .tape::after { content: ""; position: absolute; inset: 0; width: 18%; background: linear-gradient(90deg, transparent, rgba(242, 165, 65, 0.35), transparent);
+    transform: translateX(-120%); animation: si-sweep 2.4s cubic-bezier(.4, 0, .2, 1) 0.4s 1 forwards; }
+  .si-track:nth-child(2) .tape::after { animation-delay: 0.65s; } .si-track:nth-child(3) .tape::after { animation-delay: 0.9s; }
+  @keyframes si-sweep { to { transform: translateX(620%); } }
+  .si-track .state { font: 12.5px var(--mono); color: var(--verified); white-space: nowrap; }
+  .si-track .state.bad { color: var(--danger); }
+  .si-facts { margin: 30px 0 0; display: flex; flex-wrap: wrap; gap: 10px 34px; }
+  .si-facts div { min-width: 0; }
+  .si-facts dt { font-size: 13px; color: var(--faint); }
+  .si-facts dd { margin: 2px 0 0; font: 14px var(--mono); color: var(--ink); }
+  .si-facts a { color: var(--ink); text-decoration: none; border-bottom: 1px dashed var(--line-strong); }
+  .si-facts a:hover { color: var(--signal); border-color: var(--signal); }
+
+  .si-panel { display: flex; flex-direction: column; justify-content: center; gap: 28px; padding: 48px 52px; background: var(--surface); }
+  .si-ways { display: grid; gap: 0; }
+  .si-ways:not(:has(> :not([hidden]))) { display: none; }
+  .si-way { margin: 0; padding: 18px 0; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--muted); }
+  .si-way:first-child { padding-top: 0; }
+  .si-way a { color: var(--signal); }
+  .si-way p { margin: 0; }
+  .si-panel .trial-btn { width: 100%; justify-content: center; margin-top: 12px; padding: 12px 18px; font-size: 15.5px; }
+  .si-panel form h2 { margin: 0 0 4px; font-size: 18px; letter-spacing: -0.01em; }
+  .si-panel form > p { margin: 0; color: var(--muted); font-size: 14px; }
+  .si-panel form .row { margin-top: 4px; }
+  @media (max-width: 900px) {
+    .signin { grid-template-columns: minmax(0, 1fr); }
+    .si-stage { border-right: 0; border-bottom: 1px solid var(--line); padding: 22px 20px 28px; }
+    .si-copy { margin-top: 0; padding-top: 34px; }
+    .si-copy h1 { font-size: 38px; }
+    .si-lede { font-size: 15.5px; }
+    .si-tracks { margin-top: 26px; gap: 10px; }
+    .si-track { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+    .si-track .name { grid-column: 1 / -1; }
+    .si-panel { padding: 28px 20px 40px; justify-content: flex-start; }
+  }
+  @media (prefers-reduced-motion: reduce) { .si-track .tape::after { display: none; } }
   .lang { display: flex; flex: none; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
   .lang button { border: 0; background: none; color: var(--muted); font: 500 13px var(--sans, inherit); padding: 6px 11px; cursor: pointer; white-space: nowrap; }
   .lang button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-  .signin-lang { position: absolute; top: 18px; right: 18px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -303,22 +348,37 @@
 </svg>
 
 <div class="signin" id="signin" hidden>
-  <form id="signin-form">
-    <svg class="reel"><use href="#reel"/></svg>
-    <h1>Spool console</h1>
-    <div class="lang signin-lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="zh" aria-pressed="false">中文</button></div>
-    <p>Sign in with this gateway's S3 keys. Run <span class="mono">spool keys</span> on the server to see them.</p>
-    <label class="field">Access key ID<input name="ak" autocomplete="username" required spellcheck="false"></label>
-    <label class="field">Secret access key<input name="sk" type="password" autocomplete="current-password" required></label>
-    <p class="muted" id="signin-error" role="alert" style="margin-top:12px;color:var(--danger)"></p>
-    <div class="row"><button class="btn primary" type="submit">Sign in</button></div>
-    <div class="alt" id="trial-alt" hidden>
-      <p class="muted" style="margin:0 0 4px">No keys yet? Get your own private bucket in one click. No wallet needed.</p>
-      <button class="btn primary trial-btn" type="button" id="trial-btn">Get a free test key</button>
+  <section class="si-stage" aria-label="This gateway">
+    <div class="si-top">
+      <a class="si-mark" href="/"><svg class="reel"><use href="#reel"/></svg>spool</a>
+      <div class="lang signin-lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="zh" aria-pressed="false">中文</button></div>
     </div>
-    <p class="alt muted" id="demo-alt" hidden>Just looking? <a href="?demo=1">Open the read-only demo</a>.</p>
-    <p class="alt muted" id="pay-alt" hidden>No keys at all? <a href="#" class="pay-open">Pay for one upload with your wallet</a> (x402, USD₮0 on X Layer).</p>
-  </form>
+    <div class="si-copy">
+      <h1>Spool console</h1>
+      <p class="si-lede">Buckets and files on TapeRelay, on X Layer. Every file is kept on each of the servers below, and every piece is checked.</p>
+    </div>
+    <div class="si-tracks" id="si-tracks" aria-hidden="true"></div>
+    <dl class="si-facts" id="si-facts" hidden></dl>
+  </section>
+
+  <section class="si-panel">
+    <div class="si-ways" id="si-ways">
+      <div class="si-way" id="trial-alt" hidden>
+        <p class="muted">No keys yet? Get your own private bucket in one click. No wallet needed.</p>
+        <button class="btn primary trial-btn" type="button" id="trial-btn">Get a free test key</button>
+      </div>
+      <p class="si-way muted" id="demo-alt" hidden>Just looking? <a href="?demo=1">Open the read-only demo</a>.</p>
+      <p class="si-way muted" id="pay-alt" hidden>No keys at all? <a href="#" class="pay-open">Pay for one upload with your wallet</a> (x402, USD₮0 on X Layer).</p>
+    </div>
+    <form id="signin-form">
+      <h2>Sign in with S3 keys</h2>
+      <p>Sign in with this gateway's S3 keys. Run <span class="mono">spool keys</span> on the server to see them.</p>
+      <label class="field">Access key ID<input name="ak" autocomplete="username" required spellcheck="false"></label>
+      <label class="field">Secret access key<input name="sk" type="password" autocomplete="current-password" required></label>
+      <p class="muted" id="signin-error" role="alert" style="margin-top:12px;color:var(--danger)"></p>
+      <div class="row"><button class="btn primary" type="submit">Sign in</button></div>
+    </form>
+  </section>
 </div>
 
 <dialog id="pay-dialog">
@@ -1009,7 +1069,36 @@
   fetch(ENDPOINT + '/_spool/public').then((r) => r.json()).then((p) => {
     if (p.demo) $('#demo-alt').hidden = false; if (p.trials) $('#trial-alt').hidden = false;
     if (p.x402) { $('#pay-alt').hidden = false; $('#pay-from-connect').hidden = false; pay.x402 = p.x402; }
-  }).catch(() => {});
+    renderStage(p);
+  }).catch(() => renderStage(null));
+
+  // The sign-in page's left side: this gateway's servers as tapes, one square per stored piece, from the last check.
+  function renderStage(p) {
+    const servers = p?.servers?.length ? p.servers : ['local store'];
+    const k = p?.keeper;
+    const n = Math.max(12, Math.min(40, k?.objects || p?.catalog?.storedObjects || 24));
+    $('#si-tracks').replaceChildren(...servers.map((name) => {
+      const st = k?.servers?.[name];
+      const missing = st ? Math.min(n, st.missing || 0) : 0;
+      const squares = Array.from({ length: n }, (_, i) => el('i', { class: !k ? '' : i >= n - missing ? 'miss' : 'on' }));
+      const state = !k ? el('span', { class: 'state', style: 'color:var(--faint)' }, 'not checked yet')
+        : st?.ok === false && !missing ? el('span', { class: 'state bad' }, 'unreachable')
+        : missing ? el('span', { class: 'state bad' }, `${missing} missing`) : el('span', { class: 'state' }, 'complete');
+      return el('div', { class: 'si-track' }, el('span', { class: 'name', title: name }, name.replace(/:\d+$/, '')), el('div', { class: 'tape' }, ...squares), state);
+    }));
+    if (!p) return;
+    const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+    const facts = [];
+    const fact = (dt, dd) => facts.push(el('div', {}, el('dt', {}, dt), el('dd', {}, dd)));
+    fact('Network', p.network ? p.network.replace(/ \(chain 196\)/, '') : 'local');
+    if (p.account) fact('Circuit', el('a', { href: ENDPOINT + '/verify' }, p.account.replace(/\.tape$/, '')));
+    if (k?.at) fact('Copies checked', ago(k.at));
+    if (p.x402?.collecting) {
+      const last = p.x402.payments?.last?.slice(-1)[0];
+      fact('Payments collected', last ? el('a', { href: 'https://www.oklink.com/xlayer/tx/' + last.transaction, target: '_blank', rel: 'noopener' }, String(p.x402.payments.collected)) : String(p.x402.payments?.collected || 0));
+    }
+    $('#si-facts').replaceChildren(...facts); $('#si-facts').hidden = !facts.length;
+  }
 
   // ---------- verify on X Layer ----------
   // Public check, read with TapeKit on the gateway: the circuit's on-chain server list must contain every server
@@ -1468,6 +1557,18 @@
     "The owner's keys can always upload.": '所有者的密钥始终可以上传。',
     'A test key can upload only to its own bucket, before it expires, within its quota.': '测试密钥只能在到期前、在额度内上传到它自己的桶。',
     'A paying agent can upload only to the agents bucket, within what it paid for.': '付费的智能体只能上传到 agents 桶，且不超过它付费的额度。',
+    'Pay for one upload': '为一次上传付费', 'No keys at all?': '完全没有密钥？', 'Pay for one upload with your wallet': '用你的钱包为一次上传付费', '(x402, USD₮0 on X Layer).': '（x402，X Layer 上的 USD₮0）。',
+    'This is how AI agents use Spool without keys (x402). Pick a file and Spool quotes a price in USD₮0. Your wallet signs the payment, the USD₮0 moves on X Layer to the circuit holder, and only then is the file stored in the': '这就是 AI 智能体不用密钥使用 Spool 的方式（x402）。选一个文件，Spool 用 USD₮0 报价。你的钱包签署付款，USD₮0 在 X Layer 上转给电路持有者，之后文件才会存进',
+    'bucket.': '桶。', 'Choose a file': '选择文件', 'Choose another file': '再选一个文件', 'Pay with wallet (x402)': '用钱包付费（x402）', 'Sign and upload': '签名并上传',
+    'Getting a price…': '正在获取报价…', 'File': '文件', 'Price': '价格', 'Paid to': '收款方', 'X Layer (chain 196)': 'X Layer（链 196）',
+    'Your wallet will show what you are signing: a transfer of this amount, valid for 5 minutes. It costs you no gas.': '钱包会显示你签署的内容：一笔这个金额的转账，5 分钟内有效。你不需要支付 Gas。',
+    'This gateway checks the payment on X Layer but does not collect it yet, so no USD₮0 will move.': '这个网关会在 X Layer 上核对付款，但还不收款，所以不会有 USD₮0 转移。',
+    'Choose the wallet to pay from…': '请选择用来付款的钱包…', 'Collecting the payment on X Layer, then storing the file…': '正在 X Layer 上收款，然后存储文件…', 'Checking the payment and storing the file…': '正在核对付款并存储文件…',
+    'Paid by': '付款方', 'Amount': '金额', 'Decision': '决定', 'Receipt': '收据', 'Paid on X Layer and stored on TapeRelay.': '已在 X Layer 上付款，并存储到 TapeRelay。',
+    'Stored. The payment was checked on X Layer; this gateway does not collect it yet.': '已存储。付款已在 X Layer 上核对；这个网关还不收款。', 'Paid on X Layer and stored': '已在 X Layer 上付款并存储',
+    'You cancelled in your wallet. Nothing was paid.': '你在钱包里取消了，没有付款。', 'Pick a file under 5 MiB for this demo.': '这个演示请选择 5 MiB 以下的文件。',
+    'Buckets and files on TapeRelay, on X Layer. Every file is kept on each of the servers below, and every piece is checked.': 'TapeRelay 上的桶和文件，运行在 X Layer 上。每个文件都保存在下面的每一台服务器上，每个分片都经过校验。',
+    'Sign in with S3 keys': '用 S3 密钥登录', 'complete': '完整', 'unreachable': '无法连接', 'Network': '网络', 'Copies checked': '副本检查', 'Payments collected': '已收款', 'local': '本地', 'local store': '本地存储',
     'Files': '文件', 'Copies': '副本', 'See the proof': '查看证明', 'encrypted': '加密', 'public': '公开', 'Tape out': '流片', 'Circuit': '电路', 'Processor': '处理器', 'Transactions': '交易', 'Cost': '费用', 'Your wallet': '你的钱包', 'Checked': '已检查',
     'buying the gates was simulated from your wallet on X Layer and goes through': '已在 X Layer 上用你的钱包模拟购买门电路，可以成功',
     'not simulated': '未模拟', 'No wallet found. Open this page in a browser with OKX Wallet.': '没有找到钱包。请在装有 OKX Wallet 的浏览器中打开这个页面。',
@@ -1523,6 +1624,9 @@
     [/^Sign the (.+) payment in your wallet…$/, (m) => `请在钱包里签署 ${m[1]} 的付款…`],
     [/^(0x\S+) \(circuit holder\)$/, (m) => `${m[1]}（电路持有者）`],
     [/^The gateway answered (\d+) instead of a price\.$/, (m) => `网关返回了 ${m[1]}，而不是报价。`],
+    [/^(\d+) missing$/, (m) => `缺少 ${m[1]} 个`],
+    [/^X Layer mainnet$/, () => 'X Layer 主网'],
+    [/^(just now|\d+ min ago|\d+ h ago)$/, (m) => ago(m[1])],
     [/^on (\d+) servers?$/, (m) => `在 ${m[1]} 台服务器上`],
     [/^The (\d+) servers holding your files are the ones registered on X Layer\.$/, (m) => `存放你文件的 ${m[1]} 台服务器，正是在 X Layer 上登记的那些。`],
     [/^Files in (.+)$/, (m) => `${m[1]} 里的文件`],
