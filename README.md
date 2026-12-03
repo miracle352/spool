@@ -171,6 +171,18 @@ node test/footgun-dedup-delete.mjs # the TapeRelay delete bug Spool prevents
 node test/policy.mjs               # the upload rule circuit agrees with the rule on all 256 inputs
 ```
 
+### Stress test from your own computer
+
+`scripts/stress.mjs` runs the tools people actually use against a live gateway: a 100 MB multipart upload and
+byte-for-byte download, a 200-file folder sync (re-sync, changes, `--delete`, download and compare), a presigned
+link, and rclone and restic if they're installed. It prints a pass/fail summary with speeds and cleans up after
+itself. Works on Windows, macOS and Linux.
+
+```powershell
+$env:AWS_ACCESS_KEY_ID="<access key>"; $env:AWS_SECRET_ACCESS_KEY="<secret key>"
+node scripts/stress.mjs            # options: --endpoint, --big 100, --files 200, --keep
+```
+
 ### Uploading from cloud servers to spoolhq.xyz
 
 The hosted gateway sits behind Render's Cloudflare, which refuses one specific upload style from datacenter IPs:
