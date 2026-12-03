@@ -4,120 +4,104 @@
 
 **Any app that speaks S3 can store its files on TapeRelay, on X Layer, by changing one URL.**
 
-**Live on X Layer mainnet:** [spoolhq.xyz](https://spoolhq.xyz) · [open the demo console](https://spoolhq.xyz/console?demo=1) · [docs](https://spoolhq.xyz/docs) · [proof on X Layer](https://spoolhq.xyz/verify)
+[spoolhq.xyz](https://spoolhq.xyz) · [live demo](https://spoolhq.xyz/console?demo=1) · [docs](https://spoolhq.xyz/docs) · [proof on X Layer](https://spoolhq.xyz/verify) · [security](SECURITY.md)
 
-The AWS CLI, rclone, restic, Cyberduck, boto3, the AWS SDKs for JavaScript, Go and Java, Nextcloud, Mastodon,
-Strapi and countless backups all speak Amazon S3. Point one at Spool and its files are stored as TapeRelay files on
-X Layer: chunked, SHA-256 addressed, copied to several independent operators and verified on every read. The app
-doesn't need to know TapeOut exists.
+The AWS CLI, rclone, restic, Cyberduck, boto3, the AWS SDKs, Nextcloud, Mastodon, Strapi and countless backup tools
+all speak Amazon S3. Point one at Spool and its files are stored as TapeRelay files on X Layer mainnet: chunked,
+SHA-256 addressed, copied to several servers and checked on every read. The app doesn't need to know TapeOut exists.
 
-```bash
-export AWS_ENDPOINT_URL=http://localhost:9000   # Spool instead of AWS
-aws s3 mb s3://backups
-aws s3 sync ./photos s3://backups/photos         # now on TapeRelay
-```
+![The Spool console: a file stored on three TapeRelay servers, checked against X Layer](docs/img/console.png)
 
 Built for the X Layer TapeOut Accelerate hackathon (OKX Build X Series).
 
-## Why
+## Try it in two minutes
 
-TapeRelay launched in November 2026 and lifted TapeOut's file limit from 8.4 MB to about 1 PiB, with storage paid
-in $BEM. Using it today means learning a new client library, circuits, developer keys, manifests, claims, replicas
-and pointers. Decentralized storage networks like Storj reached developers through S3 compatibility, and Filebase built a business
-on exactly that layer: developers already have the tools, the SDKs and the habits.
+1. Open [spoolhq.xyz](https://spoolhq.xyz) and click **Get a free test key**. You get your own S3 keys and a private
+   bucket (100 MiB, 7 days) on X Layer mainnet. No wallet, no sign-up.
+2. Upload from the console, or from your own tools:
 
-Spool gives TapeRelay that front door, and fixes the sharp edges an S3 user would otherwise fall into.
+```bash
+export AWS_ACCESS_KEY_ID=<access key>  AWS_SECRET_ACCESS_KEY=<secret key>
+export AWS_ENDPOINT_URL=https://spoolhq.xyz  AWS_DEFAULT_REGION=us-east-1
+export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+
+aws s3 sync ./photos s3://<your bucket>/photos      # now on TapeRelay
+```
+
+3. Click a file in the console to see its copies on each TapeRelay server, or share it as a link that opens in
+   TapeRelay's own player.
+
+Settings for rclone, restic, Python, JavaScript, MCP and x402 are on the [docs page](https://spoolhq.xyz/docs).
+
+## Who it's for
+
+TapeRelay launched in November 2026 and lifted TapeOut's file limit from 8.4 MB to about 1 PiB. Using it directly
+means learning a new client library, circuits, developer keys, manifests, claims, replicas and pointers. Storj
+reached developers through S3 compatibility, and Filebase built a business on exactly that layer, because developers
+already have the tools, the SDKs and the habits.
+
+Spool is that front door for TapeRelay, for:
+
+- **Developers with apps that already use S3**, who can move files to X Layer by changing one setting.
+- **People backing up**, with rclone, restic or the AWS CLI they already know.
+- **AI agents**, which get a place to keep files through MCP, and can pay per upload with x402.
+- **TapeRelay apps**, which can stop keeping manifest hashes and stop risking the delete bug below.
+
+**How it makes money:** Spool is MIT-licensed and free to run on your own circuit. The hosted gateway at spoolhq.xyz
+is the business: paid accounts billed per GB-month in USDT on X Layer, and agents paying per upload with x402.
+Today it offers free test keys while the paid side is built (see [what's next](#available-today-and-whats-next)).
 
 ## What Spool handles for you
 
 | TapeRelay behaviour | What a normal app would do | What Spool does |
 |---|---|---|
-| Public uploads can be read by anyone who has the hash | Assume buckets are private | Private buckets are encrypted (AES-256-GCM) before anything leaves the gateway. Ciphertext segments line up with TapeRelay's 1 MiB chunks, so byte-range reads stay cheap |
-| Identical chunks are stored once per circuit, and `remove()` releases every chunk not listed in `keep` | Delete one file and silently break others that share content | Reference-counts every stored piece. A piece is released only when no object uses it ([reproduction](test/footgun-dedup-delete.mjs)) |
-| Nodes don't copy data to each other; checking and repairing copies is left to the app | Never check | The keeper sweeps every server, re-claims or re-uploads missing pieces, and shows copy health per object |
-| Files must be at least 1 byte | Upload an empty file and fail | Empty objects are kept in the catalog without a TapeRelay file |
-| The app must remember every manifest hash | Keep a database | The catalog is encrypted, stored on TapeRelay, and pointed to by a signed `spool-catalog` pointer on your circuit. `spool restore` rebuilds a gateway from `config.json` alone |
-| TapeRelay has no testnet | Spend real OKB to try anything | `spool dev` runs local TapeRelay-compatible nodes, so the official client libraries work end to end for free |
-| An S3 link is only a download, and TapeRelay's player needs its own encrypted-file format | Build a viewer, or send a raw download link | One click in the console stores a copy in TapeRelay's encrypted-file format and gives a link that opens in TapeRelay's official player (`www.taperelay.com/f/…`). The file key sits after the `#`, so no server ever sees it. The copy is reference-counted and checked by the keeper like any other piece ([round-trip test](test/share-roundtrip.mjs)) |
+| Public uploads can be read by anyone who has the hash | Assume buckets are private | Private buckets are encrypted (AES-256-GCM) before anything leaves the gateway, in segments that line up with TapeRelay's 1 MiB chunks so byte-range reads stay cheap |
+| Identical chunks are stored once per circuit, and `remove()` releases every chunk not listed in `keep` | Delete one file and silently break others that share content | Counts who uses every stored piece and releases a piece only when nothing uses it ([reproduction of the bug](test/footgun-dedup-delete.mjs)) |
+| Servers don't copy data to each other; checking and repairing copies is left to the app | Never check | The keeper sweeps every server, re-claims or re-uploads missing pieces, and shows copy health per file |
+| The app must remember every manifest hash | Keep a database | The catalog is encrypted, stored on TapeRelay and found through a signed `spool-catalog` pointer on your circuit. `spool restore` rebuilds a gateway from `config.json` alone |
+| Files must be at least 1 byte | Upload an empty file and fail | Empty files are kept in the catalog without a TapeRelay file |
+| TapeRelay has no testnet | Spend real OKB to try anything | `spool dev` runs local TapeRelay-compatible servers, so the official client libraries work end to end for free |
+| TapeRelay's player needs its own encrypted-file format | Send a raw download link | One click stores a copy in that format and gives a link that opens in TapeRelay's player (`www.taperelay.com/f/…`). The file key sits after the `#`, so no server sees it ([round-trip test](test/share-roundtrip.mjs)) |
 
-## What Spool uses from TapeOut and X Layer
+![A Spool share link opened in TapeRelay's own player](docs/img/taperelay-player.png)
+
+## Proof on X Layer
+
+Everything Spool claims about X Layer is checked live on [spoolhq.xyz/verify](https://spoolhq.xyz/verify), with every
+address linked to OKLink (JSON for scripts: [/_spool/verify](https://spoolhq.xyz/_spool/verify)).
+
+![The Verify page: seven live checks against X Layer](docs/img/verify.png)
+
+**Servers.** Spool reads circuit 1421.2.265's records from X Layer with TapeKit: who holds it, its container, and the
+server list the holder registered on chain (TapeRelay's discovery file, SHA-256 checked). Every server the gateway
+stores on must be in that list.
+
+**The upload rule is a TapeOut circuit.** Every upload is decided by one rule over 8 yes/no facts: owner key, test
+key, paid agent, key not expired, fits the quota, right size, own bucket, uploads paused. The rule is a 19-gate NAND
+circuit ([src/policy.js](src/policy.js)), taped out on X Layer as circuit #6 on processor
+`0xda659f36172e644424d4c009bdcec23818f0a2f9`, so anyone can read it and nobody can quietly change who may write or
+how much. The gateway reads all 256 answers from the chain at startup and allows an upload only when the circuit and
+the same rule in plain code agree; a circuit that answers differently is refused ([checks](test/policy.mjs)). The rule
+is enforced by the gateway, which reads it from the chain, not by a contract. Making a new TapeOut processor costs
+0.1 BEM, so the rule sits on an existing public processor that sells NAND gates for OKB (about 0.002 OKB in total).
+
+**The console runs on DeWEB.** **Publish to DeWEB** in the console turns a bucket (or the console itself) into a
+website at your circuit, e.g. [1421-2-265.tapekit.org](https://1421-2-265.tapekit.org/). Spool works out which files
+are new or changed with TapeKit, your wallet signs every transaction (Spool never holds a private key), it resumes
+where it stopped, never touches TapeRelay's `.well-known/` discovery file, and re-reads the chain afterwards to confirm
+every byte. Gas only: publishing the console costs well under 0.001 OKB.
+
+### What Spool uses from TapeOut and X Layer
 
 | | Used? | What for |
 |---|---|---|
 | TapeRelay | Yes | Every file lives on TapeRelay servers, claimed by circuit 1421.2.265 on X Layer |
-| TapeOut circuits | Yes | The upload rule is a 19-gate circuit taped out on X Layer (circuit #6 on processor `0xda659f36172e644424d4c009bdcec23818f0a2f9`). The gateway checks all 256 of its answers before it trusts it |
-| TapeKit | Yes | Reads the circuit's records and server list from X Layer for the [Verify page](https://spoolhq.xyz/verify), and works out what to write when publishing to DeWEB |
-| DeWEB | Yes | The console is published on DeWEB at [1421-2-265.tapekit.org](https://1421-2-265.tapekit.org/), and any bucket can be published as a website from the console |
+| TapeOut circuits | Yes | The upload rule, circuit #6 on processor `0xda659f36172e644424d4c009bdcec23818f0a2f9` |
+| TapeKit | Yes | Reads the circuit's records and server list for the Verify page, and plans DeWEB publishing |
+| DeWEB | Yes | The console is published on DeWEB, and any bucket can be published as a website |
 | TapeSend | No | Spool sends no messages. Share links open in TapeRelay's own player instead |
 | TapeCode | No | The upload rule is taped out from Spool's console with the circuit holder's wallet |
 | FabX | No | Spool doesn't take part in circuit design challenges or mining |
-
-## Try it in one click
-
-Open [spoolhq.xyz](https://spoolhq.xyz) and click **Get a free test key**. You get your own S3 keys and a private
-bucket (100 MiB, 7 days) on circuit 1421.2.265: use it from the console or any S3 tool. Test keys can only see their
-own bucket, can't make links longer than 24 hours, and are emptied and removed when they expire
-([checks](test/trials.py)). Gateways you run yourself can turn this off with `SPOOL_TRIALS=off`.
-
-## Quick start
-
-Requires Node.js 22 or newer.
-
-### Try it locally, no tokens needed
-
-```bash
-git clone <this repo> spool && cd spool && npm install
-node src/cli.js dev            # Spool + 3 local TapeRelay devnodes
-```
-
-It prints an endpoint and keys. Open `http://localhost:9000/console` to browse buckets, upload files, watch copies
-and stream video straight out of TapeRelay. Or use any S3 tool with the printed `AWS_*` variables.
-
-### On X Layer mainnet
-
-1. In the [TapeRelay console](https://www.taperelay.com/console/), open a circuit on X Layer (one-click setup,
-   0.08 OKB plus a fraction of a cent of gas).
-2. Create a developer key with the **objects**, **release** and **pointers** scopes.
-3. Run Spool with it:
-
-```bash
-TAPERELAY_KEY=trk1_... node src/cli.js serve --backend taperelay
-```
-
-Keep `.spool/config.json` safe: it holds your S3 keys and the master key that encrypts private buckets.
-With it and your developer key, `node src/cli.js restore --backend taperelay` brings everything back on a new
-machine.
-
-## Verify on X Layer
-
-`GET /_spool/verify` (also the **On X Layer** card in the console) reads the circuit's records from X Layer with
-TapeKit: who holds it, its container, and the server list the holder registered on chain (TapeRelay's discovery file,
-SHA-256 checked). Every server the gateway stores on must be in that list. It's public chain data, so anyone can run
-the check. Readable version with every X Layer address and OKLink links: [spoolhq.xyz/verify](https://spoolhq.xyz/verify)
-(JSON for scripts: [/_spool/verify](https://spoolhq.xyz/_spool/verify)).
-
-## The upload rule is a TapeOut circuit
-
-Every upload is decided by one rule over 8 yes/no facts (owner key, test key, paid agent, key not expired, fits the
-quota, right size, own bucket, uploads paused). The rule is a 19-gate NAND circuit ([src/policy.js](src/policy.js)),
-taped out on X Layer from the console with the circuit holder's wallet: anyone can read it, and nobody can quietly
-change who may write, quotas or what agents pay for. The gateway reads all 256 answers from the chain at startup and
-allows an upload only when the circuit and the same rule in plain code agree; a circuit that answers differently, or
-a different netlist, is refused ([checks](test/policy.mjs)). The live circuit and its answers are on
-[spoolhq.xyz/verify](https://spoolhq.xyz/verify) and [/_spool/policy](https://spoolhq.xyz/_spool/policy).
-
-Making a whole new TapeOut processor now costs 0.1 BEM through the factory, so the rule is taped out on an existing
-public processor that sells NAND gates for OKB (about 0.002 OKB in total). The circuit and its NFT belong to the
-circuit holder, and a taped-out netlist can't be changed by anyone.
-
-## Publish to DeWEB
-
-In the console, **Publish to DeWEB** turns the files in a bucket (or Spool's own console) into a website on X Layer
-DeWEB at your circuit, e.g. `tape://1421.2.265.tape/`, opened through gateways like `https://1421-2-265.tapekit.org/`.
-The gateway reads the chain with TapeKit and works out exactly which files are new or changed; your wallet signs the
-transactions, so Spool never holds a private key. It turns the DeWEB name on if needed (no fee on X Layer today), never
-touches TapeRelay's `.well-known/` discovery file, resumes where it stopped, and re-reads the chain afterwards to
-confirm every byte. Gas only: publishing the 79 KB console is about 0.0004 OKB.
 
 ## For AI agents
 
@@ -134,15 +118,58 @@ confirm every byte. Gas only: publishing the 79 KB console is about 0.0004 OKB.
 Tools: `list_buckets`, `list_files`, `read_file`, `save_file`, `delete_file`, `share_link`, `storage_status`.
 Smoke test: `node test/mcp-smoke.mjs` against a running gateway.
 
-**x402.** Set `SPOOL_X402_PAYTO=0x…` and agents with no keys can upload into the `agents` bucket by paying in USD₮0 on
-X Layer. An unpaid `PUT` gets `402 Payment Required` with a price (default 0.01 USDT0 per MiB, minimum 0.001). The
-agent signs an EIP-3009 `transferWithAuthorization` and retries with `X-PAYMENT`. Spool checks the EIP-712 signature
-against USD₮0's on-chain domain, the amount, payee, time window, that the nonce is unused on chain and that the payer
-holds the funds, then stores the file. With `OKX_API_KEY`/`OKX_API_SECRET`/`OKX_API_PASSPHRASE` set, payments are
-settled through OKX's x402 facilitator; without them, verified payments are recorded in `x402-receipts.jsonl`.
-Try it: `node examples/x402-agent.mjs http://localhost:9000 ./file.png`.
+**x402.** Agents with no keys can upload into the `agents` bucket by paying in USD₮0 on X Layer. An unpaid `PUT` gets
+`402 Payment Required` with a price (default 0.01 USD₮0 per MiB, minimum 0.001). The agent signs an EIP-3009
+`transferWithAuthorization` and retries with `X-PAYMENT`. Spool checks the signature against USD₮0's on-chain domain,
+the amount, payee, time window, that the nonce is unused and that the payer holds the funds, then stores the file.
+With `OKX_API_KEY`/`OKX_API_SECRET`/`OKX_API_PASSPHRASE` set, payments are settled through OKX's x402 facilitator;
+without them, verified payments are kept as receipts in `x402-receipts.jsonl`, which is how the hosted gateway runs
+today. Try it against a local gateway: `node examples/x402-agent.mjs http://localhost:9000 ./file.png`.
 
-## How it works
+## Run it yourself
+
+Requires Node.js 22 or newer.
+
+**Locally, no tokens needed:**
+
+```bash
+git clone https://github.com/miracle352/spool && cd spool && npm install
+node src/cli.js dev            # Spool + 3 local TapeRelay-compatible servers
+```
+
+It prints an endpoint and keys. Open `http://localhost:9000/console`, or use any S3 tool with the printed `AWS_*`
+variables.
+
+**On X Layer mainnet:**
+
+1. In the [TapeRelay console](https://www.taperelay.com/console/), open a circuit on X Layer (one-click setup,
+   0.08 OKB plus a fraction of a cent of gas).
+2. Create a developer key with the **objects**, **release** and **pointers** scopes.
+3. Run Spool with it:
+
+```bash
+TAPERELAY_KEY=trk1_... node src/cli.js serve --backend taperelay
+```
+
+Keep `.spool/config.json` safe: it holds your S3 keys and the master key that encrypts private buckets. With it and
+your developer key, `node src/cli.js restore --backend taperelay` brings everything back on a new machine. Settings:
+`SPOOL_X402_PAYTO=0x…` turns on x402 uploads, `SPOOL_TRIALS=off` turns off test keys, `SPOOL_PAUSE_UPLOADS=1`
+pauses uploads.
+
+## Tested
+
+- **S3 compatibility:** 20/20 checks with the real AWS SDK for Python ([test/compat_boto3.py](test/compat_boto3.py)),
+  against the local store, one and three TapeRelay-compatible servers. The AWS CLI's `mb`, `sync` both ways (re-sync
+  uploads nothing), multipart `cp`, `mv`, `rm --recursive` and `rb` work too.
+- **Every push:** `npm test` runs all suites against a fresh local gateway on GitHub (badge at the top): S3
+  compatibility, test-key limits and privacy, share links opened with the official TapeRelay client, the delete bug,
+  and the upload rule's 256 answers.
+- **From your own computer:** `node scripts/stress.mjs` runs a 100 MB upload checked byte for byte, a 200-file
+  folder sync with changes and `--delete`, a presigned link, and rclone and restic if installed, against the live
+  gateway. Works on Windows, macOS and Linux.
+
+<details>
+<summary>How it works inside</summary>
 
 ```
  S3 client ──SigV4──▶ Spool gateway ──────────────▶ TapeRelay servers (X Layer)
@@ -157,85 +184,45 @@ Try it: `node examples/x402-agent.mjs http://localhost:9000 ./file.png`.
 
 - **S3 API**: SigV4 header and presigned auth (and SigV2 for older tools), streaming `aws-chunked` uploads with
   chunk signatures and trailing checksums, CRC32/SHA-256/MD5 checks, ranges, conditional reads, multipart uploads,
-  server-side copy (zero-copy within the same encryption mode), ListObjects v1/v2, batch delete.
+  server-side copy (no re-upload within the same encryption mode), ListObjects v1/v2, batch delete.
 - **TapeRelay**: uses `@taperelay/client` and `@tapestore/client` (pinned to `0.1.0-test.132`). Every object is a
   TapeRelay public file (of ciphertext, for private buckets) stored on all servers in your developer key.
-- **Console**: a single page served by the gateway at `/console`. It signs its own S3 requests in the browser with
-  your keys, so it uses exactly the API your tools use.
+- **Console**: one page served by the gateway at `/console`. It signs its own S3 requests in the browser with your
+  keys, so it uses exactly the API your tools use. English and Chinese.
+- **Uploading from cloud servers to spoolhq.xyz**: the hosted gateway sits behind Cloudflare, which refuses one upload
+  style from datacenter IPs (`STREAMING-UNSIGNED-PAYLOAD-TRAILER`, the default in AWS SDKs since 2025). Set
+  `AWS_REQUEST_CHECKSUM_CALCULATION=when_required`, or `request_checksum_calculation="when_required"` in boto3 and
+  `requestChecksumCalculation: "WHEN_REQUIRED"` in the JavaScript SDK. Spool itself accepts both.
 
-## Compatibility, tested
-
-`test/compat_boto3.py` runs 20 checks with the real AWS SDK for Python: buckets, metadata, empty objects, objects
-across chunk and segment boundaries, private and public buckets, ranges and 416s, list v1/v2 pagination with
-delimiters, unicode keys, copy, cross-mode copy, safe delete of deduplicated content, multipart, abort, managed
-transfers, presigned GET/PUT, bad signatures, batch delete. All pass against the local store, one devnode and three
-devnodes. The AWS CLI's `mb`, `sync` (both directions, re-sync is a no-op), `cp` of a 30 MB file (multipart),
-`mv`, `rm --recursive` and `rb` pass too.
-
-`npm test` runs every suite below against a fresh local gateway. GitHub runs it on every push (badge at the top).
-
-```bash
-node src/cli.js dev --port 9000 &
-python3 test/compat_boto3.py http://localhost:9000 <access key> <secret key>
-node test/share-roundtrip.mjs      # share links open with the official TapeRelay client
-python3 test/trials.py http://localhost:9000 <access key> <secret key>  # test keys stay in their own bucket
-node test/footgun-dedup-delete.mjs # the TapeRelay delete bug Spool prevents
-node test/policy.mjs               # the upload rule circuit agrees with the rule on all 256 inputs
-```
-
-### Stress test from your own computer
-
-`scripts/stress.mjs` runs the tools people actually use against a live gateway: a 100 MB multipart upload and
-byte-for-byte download, a 200-file folder sync (re-sync, changes, `--delete`, download and compare), a presigned
-link, and rclone and restic if they're installed. It prints a pass/fail summary with speeds and cleans up after
-itself. Works on Windows, macOS and Linux.
-
-```powershell
-$env:AWS_ACCESS_KEY_ID="<access key>"; $env:AWS_SECRET_ACCESS_KEY="<secret key>"
-node scripts/stress.mjs            # options: --endpoint, --big 100, --files 200, --keep
-```
-
-### Uploading from cloud servers to spoolhq.xyz
-
-The hosted gateway sits behind Render's Cloudflare, which refuses one specific upload style from datacenter IPs:
-`x-amz-content-sha256: STREAMING-UNSIGNED-PAYLOAD-TRAILER`, the default in AWS SDKs since 2025. Spool itself accepts it.
-From a server or an agent, turn it off with one setting:
-
-```bash
-export AWS_REQUEST_CHECKSUM_CALCULATION=when_required   # AWS CLI, boto3 and most SDKs read this
-```
-
-In boto3 that's `Config(request_checksum_calculation="when_required")`; in the JavaScript SDK,
-`requestChecksumCalculation: "WHEN_REQUIRED"`. Spool's MCP server and the x402 example already avoid it.
+</details>
 
 ## Available today, and what's next
 
 **Today:**
 - Self-hosting, free and open source: `spool serve` on your own circuit, with your own keys.
-- The hosted gateway at spoolhq.xyz, running on circuit 1421.2.265 on X Layer mainnet, with the console (also on DeWEB),
-  a read-only demo and one-click test keys (100 MiB for 7 days).
-- MCP for agents, and x402 uploads paid in USD₮0. Payments are verified on X Layer but **not yet collected** on the
-  hosted gateway (no facilitator keys yet), so no funds move today.
+- The hosted gateway at spoolhq.xyz on circuit 1421.2.265, X Layer mainnet: the console (also on DeWEB), a read-only
+  demo and one-click test keys.
+- MCP for agents, and x402 uploads paid in USD₮0. Payments are checked on X Layer but **not yet collected**, so no
+  money moves today.
 
 **Next, after the hackathon:**
 - Paid hosted accounts: permanent keys and buckets, billed per GB-month in USDT on X Layer.
 - End-to-end encryption, where only you hold the key and the gateway sees ciphertext.
 - Collecting x402 payments (OKX facilitator, or settling on chain directly).
-- More than one gateway instance, and gateways run by other operators on their own circuits.
-
-Who can see what, and where you have to trust the operator: [SECURITY.md](SECURITY.md).
+- More than one gateway, and gateways run by other operators on their own circuits.
 
 ## Limits
 
+- On a hosted gateway, the operator holds your developer key and the master key, so it can read private buckets. Run
+  Spool yourself, or encrypt before upload (restic does), to keep them private from us. Details:
+  [SECURITY.md](SECURITY.md).
 - TapeRelay is in its test period (client 0.x). Spool pins the client version and keeps all TapeRelay calls in one
   backend file.
-- The five official TapeRelay servers are all run by the TapeOut team; third-party operators aren't open yet.
-- Official servers keep unreferenced objects for 30 days and paid storage packages have fixed terms. Spool keeps
-  pieces claimed, but a lapsed package still needs renewing in the TapeRelay console.
-- Not supported yet: versioning, object lock, ACLs beyond private/public, lifecycle rules, website hosting.
-- A hosted gateway holds your developer key and the master key, so its operator can read private buckets (see
-  [SECURITY.md](SECURITY.md)). The developer key can't move funds and can be revoked any time; running `spool`
-  yourself keeps both on your own machine.
+- TapeRelay's servers are run by the TapeOut team today; third-party operators aren't open yet.
+- Deleted files can stay on TapeRelay servers until their retention ends (at least 30 days), and paid storage packages
+  have fixed terms: a lapsed package needs renewing in the TapeRelay console.
+- Not supported yet: versioning, object lock, ACLs beyond private/public, lifecycle rules, S3's own static-website
+  feature (use Publish to DeWEB instead).
 
 ## License
 
