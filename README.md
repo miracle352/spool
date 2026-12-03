@@ -180,6 +180,23 @@ export AWS_REQUEST_CHECKSUM_CALCULATION=when_required   # AWS CLI, boto3 and mos
 In boto3 that's `Config(request_checksum_calculation="when_required")`; in the JavaScript SDK,
 `requestChecksumCalculation: "WHEN_REQUIRED"`. Spool's MCP server and the x402 example already avoid it.
 
+## Available today, and what's next
+
+**Today:**
+- Self-hosting, free and open source: `spool serve` on your own circuit, with your own keys.
+- The hosted gateway at spoolhq.xyz, running on circuit 1421.2.265 on X Layer mainnet, with the console (also on DeWEB),
+  a read-only demo and one-click test keys (100 MiB for 7 days).
+- MCP for agents, and x402 uploads paid in USD₮0. Payments are verified on X Layer but **not yet collected** on the
+  hosted gateway (no facilitator keys yet), so no funds move today.
+
+**Next, after the hackathon:**
+- Paid hosted accounts: permanent keys and buckets, billed per GB-month in USDT on X Layer.
+- End-to-end encryption, where only you hold the key and the gateway sees ciphertext.
+- Collecting x402 payments (OKX facilitator, or settling on chain directly).
+- More than one gateway instance, and gateways run by other operators on their own circuits.
+
+Who can see what, and where you have to trust the operator: [SECURITY.md](SECURITY.md).
+
 ## Limits
 
 - TapeRelay is in its test period (client 0.x). Spool pins the client version and keeps all TapeRelay calls in one
@@ -188,8 +205,9 @@ In boto3 that's `Config(request_checksum_calculation="when_required")`; in the J
 - Official servers keep unreferenced objects for 30 days and paid storage packages have fixed terms. Spool keeps
   pieces claimed, but a lapsed package still needs renewing in the TapeRelay console.
 - Not supported yet: versioning, object lock, ACLs beyond private/public, lifecycle rules, website hosting.
-- A hosted gateway holds your developer key. It can't move funds and you can revoke it any time; running
-  `spool` yourself keeps it on your own machine.
+- A hosted gateway holds your developer key and the master key, so its operator can read private buckets (see
+  [SECURITY.md](SECURITY.md)). The developer key can't move funds and can be revoked any time; running `spool`
+  yourself keeps both on your own machine.
 
 ## License
 
