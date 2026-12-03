@@ -10,6 +10,7 @@
 //   AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... node scripts/stress.mjs
 //
 // Options: --endpoint https://spoolhq.xyz   --big 100 (MB)   --files 200   --keep (leave the test bucket in place)
+//          --bucket <name> (use a bucket you already have, such as a free test key's; only this test's files are deleted)
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, statSync, createReadStream, openSync, writeSync, closeSync } from 'node:fs';
@@ -23,6 +24,7 @@ const { values: opt } = parseArgs({
     big: { type: 'string', default: '100' },
     files: { type: 'string', default: '200' },
     keep: { type: 'boolean', default: false },
+    bucket: { type: 'string' }, // use an existing bucket, e.g. a test key's own bucket (it is emptied, not removed)
   },
 });
 const ENDPOINT = opt.endpoint.replace(/\/$/, '');
@@ -91,8 +93,10 @@ const skip = (name, why) => { results.push({ name, ok: null, s: 0, note: why });
 
 if (!has('aws')) { console.error('The AWS CLI is not installed. Get it from https://aws.amazon.com/cli/ and run this again.'); process.exit(2); }
 const work = mkdtempSync(join(tmpdir(), 'spool-stress-'));
-const BUCKET = `stress-${Date.now().toString(36)}`;
-const S3 = `s3://${BUCKET}`;
+const OWN = !!opt.bucket;
+const BUCKET = opt.bucket || `stress-${Date.now().toString(36)}`;
+const RUN = OWN ? `stress-${Date.now().toString(36)}/` : '';
+const S3 = `s3://${BUCKET}${RUN ? '/' + RUN.slice(0, -1) : ''}`;
 console.log(`Spool stress test against ${ENDPOINT}, bucket ${BUCKET}`);
 console.log(`Working folder: ${work}\n`);
 
@@ -118,7 +122,7 @@ await step('reach the gateway', async () => {
   const r = await fetch(`${ENDPOINT}/_spool/health`);
   if (!r.ok) throw new Error(`health check returned ${r.status}`);
 });
-await step('create a bucket', () => { aws('s3', 'mb', S3); });
+if (!OWN) await step('create a bucket', () => { aws('s3', 'mb', S3); });
 await step(`upload a ${BIG_MB} MB file (multipart)`, () => {
   const t = Date.now(); aws('s3', 'cp', big, `${S3}/big.bin`, '--only-show-errors');
   return mbps(BIG_MB << 20, (Date.now() - t) / 1000);
@@ -175,14 +179,14 @@ const rcloneEnv = {
 };
 if (has('rclone')) {
   await step('rclone: copy the folder and check it', () => {
-    run('rclone', ['copy', tree, `spool:${BUCKET}/rclone`], rcloneEnv);
-    run('rclone', ['check', tree, `spool:${BUCKET}/rclone`, '--one-way'], rcloneEnv);
+    run('rclone', ['copy', tree, `spool:${BUCKET}/${RUN}rclone`], rcloneEnv);
+    run('rclone', ['check', tree, `spool:${BUCKET}/${RUN}rclone`, '--one-way'], rcloneEnv);
   });
 } else skip('rclone', 'not installed');
 
 if (has('restic')) {
   const resticEnv = {
-    RESTIC_REPOSITORY: `s3:${ENDPOINT}/${BUCKET}/restic`,
+    RESTIC_REPOSITORY: `s3:${ENDPOINT}/${BUCKET}/${RUN}restic`,
     RESTIC_PASSWORD: randomBytes(12).toString('hex'),
   };
   await step('restic: back up, verify and restore', async () => {
@@ -197,9 +201,9 @@ if (has('restic')) {
 } else skip('restic', 'not installed');
 
 if (!opt.keep) {
-  await step('delete everything and remove the bucket', () => {
+  await step(OWN ? 'delete everything this test stored' : 'delete everything and remove the bucket', () => {
     aws('s3', 'rm', S3, '--recursive', '--only-show-errors');
-    aws('s3', 'rb', S3);
+    if (!OWN) aws('s3', 'rb', S3);
   });
 }
 rmSync(work, { recursive: true, force: true });

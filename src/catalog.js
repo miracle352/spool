@@ -20,6 +20,12 @@ export class Catalog {
     this.changedAt = 0;
   }
 
+  /** Forget everything in memory, so load() can read a newer copy in place. */
+  reset() {
+    this.buckets.clear(); this.refs.clear(); this.uploads.clear(); this.trials.clear();
+    this.policy = null; this.decisions = null; this.payments = null;
+  }
+
   async load() {
     try {
       const data = JSON.parse(await readFile(this.file, 'utf8'));

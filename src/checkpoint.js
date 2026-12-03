@@ -83,6 +83,12 @@ export class Checkpointer {
   }
 }
 
+/** On shutdown: wait for a checkpoint in progress, then store any change made since. */
+Checkpointer.prototype.flush = async function flush() {
+  for (let i = 0; this.running && i < 200; i++) await new Promise((r) => setTimeout(r, 100));
+  if (this.catalog.changedAt > this.lastSaved) await this.run();
+};
+
 /** A plain, public copy of the upload decision log on TapeRelay, behind the signed "spool-decisions" pointer. */
 Checkpointer.prototype.publishDecisions = async function publishDecisions() {
   const log = this.decisions;

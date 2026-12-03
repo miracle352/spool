@@ -6,7 +6,7 @@ import { loadConfig } from './config.js';
 import { Catalog } from './catalog.js';
 import { Spool } from './server.js';
 import { LocalBackend } from './backends/local.js';
-import { Checkpointer, restoreCatalog } from './checkpoint.js';
+import { Checkpointer, restoreCatalog, POINTER as CATALOG_POINTER } from './checkpoint.js';
 import { Keeper } from './keeper.js';
 import { writeFile, stat } from 'node:fs/promises';
 
@@ -156,6 +156,27 @@ spool.checkpoints = await new Checkpointer({
   log: values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a),
 }).init();
 spool.checkpoints.restoredFrom = restoredFrom;
+// Hosts like Render start the new copy of the gateway before stopping the old one, and the old one stores its last
+// changes as it stops. For the first few minutes, pick up that final checkpoint if this copy has changed nothing yet.
+if (restoredFrom && backend.readPointer) {
+  const bootAt = Date.now();
+  let seen = restoredFrom.ref;
+  const handover = setInterval(async () => {
+    if (Date.now() - bootAt > 180_000) return clearInterval(handover);
+    try {
+      const ref = await backend.readPointer(CATALOG_POINTER);
+      if (!ref || ref === seen || spool.checkpoints.history.some((h) => h.ref === ref)) return;
+      seen = ref;
+      if (catalog.changedAt > bootAt) { console.log('A newer checkpoint appeared, but this gateway already has changes of its own; keeping them.'); return; }
+      const { json } = await restoreCatalog({ backend, masterKey });
+      await writeFile(catalogFile, json);
+      catalog.reset(); await catalog.load();
+      restoredFrom = { ref, at: Date.now() }; spool.checkpoints.restoredFrom = restoredFrom;
+      console.log(`Picked up the previous gateway's final checkpoint ${ref.slice(0, 16)}…`);
+    } catch { /* try again next time */ }
+  }, 10_000);
+  handover.unref?.();
+}
 spool.keeper = new Keeper({
   catalog, backend, checkpoints: spool.checkpoints, intervalMs: Number(values['keeper-minutes']) * 60_000,
   log: values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a), note: (t, d) => spool.note(t, d),
@@ -173,7 +194,7 @@ console.log(`
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, async () => {
     await catalog.save();
-    await spool.checkpoints.maybeRun().catch(() => {});
+    await spool.checkpoints.flush().catch(() => {});
     process.exit(0);
   });
 }
