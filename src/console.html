@@ -628,7 +628,12 @@
       bl.append(el('span', { class: 'pulse' }), el('span', {}, el('strong', {}, net), ', circuit ', el('strong', { class: 'mono' }, be.account.replace(/\.tape$/, '')), `, ${be.servers.length} TapeRelay server${be.servers.length > 1 ? 's' : ''}`));
     } else bl.append('Local store ', el('strong', {}, '(no network)'));
     const c = s.catalog;
-    $('#stats').replaceChildren(
+    // A test key sees its own bucket in plain words; the gateway owner sees the TapeRelay detail.
+    if (s.trial) $('#stats').replaceChildren(
+      el('dt', {}, 'Files'), el('dd', {}, c.objects.toLocaleString()),
+      el('dt', {}, 'Data'), el('dd', {}, fmtBytes(c.bytes)),
+      el('dt', {}, 'Copies'), el('dd', {}, `on ${(be.servers || []).length || 1} server${(be.servers || []).length === 1 ? '' : 's'}`));
+    else $('#stats').replaceChildren(
       el('dt', {}, 'Objects'), el('dd', {}, c.objects.toLocaleString()),
       el('dt', {}, 'Data'), el('dd', {}, fmtBytes(c.bytes)),
       el('dt', {}, 'Stored pieces'), el('dd', {}, c.storedObjects.toLocaleString()),
@@ -658,7 +663,7 @@
         `Checked ${ago(k.at)}${k.repaired ? `, repaired ${k.repaired} pieces` : ''}. `);
     } else safety.append('Copies have not been checked yet. ');
     const rf = s.checkpoint?.restoredFrom;
-    safety.append(cp ? `Catalog backed up to TapeRelay ${ago(cp.at)}.` : rf ? `Catalog restored from its TapeRelay backup ${ago(rf.at)}; it backs up again after the next change.` : 'Catalog not backed up yet.');
+    if (!s.trial) safety.append(cp ? `Catalog backed up to TapeRelay ${ago(cp.at)}.` : rf ? `Catalog restored from its TapeRelay backup ${ago(rf.at)}; it backs up again after the next change.` : 'Catalog not backed up yet.');
     const feed = $('#feed'); feed.replaceChildren();
     const newest = s.events.length ? s.events[s.events.length - 1].t : 0;
     for (const ev of [...s.events].reverse().slice(0, 30)) feed.append(el('li', { class: state.lastEvent && ev.t > state.lastEvent ? 'new' : '' }, el('time', {}, new Date(ev.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })), el('span', {}, describe(ev))));
@@ -928,9 +933,9 @@
   function refresh() { loadListing().catch(() => {}); loadStatus(); }
 
   async function boot() {
-    loadChain(false); if (!state.chainTimer) state.chainTimer = setInterval(() => loadChain(false), 300_000);
     $('#signin').hidden = true; $('#app').hidden = false;
     await loadStatus();
+    loadChain(false); if (!state.chainTimer) state.chainTimer = setInterval(() => loadChain(false), 300_000);
     await loadBuckets();
     if (state.buckets.length) openBucket(state.buckets[0]); else renderListing(null);
     setInterval(loadStatus, 5000);
@@ -1006,7 +1011,11 @@
       const ul = $('#chain-list'); ul.replaceChildren();
       for (const srv of v.servers || []) ul.append(el('li', { title: srv.name }, el('span', {}, srv.name.split('.')[0]), el('b', { class: srv.onChain ? '' : 'no' }, srv.onChain ? 'registered on chain' : 'not on chain')));
       const note = $('#chain-note'); note.replaceChildren();
+      const brief = !!state.status?.trial;
+      ul.hidden = brief; $('#rule-line').hidden = brief;
       if (v.error) note.append(v.error);
+      else if (brief) note.append(`The ${(v.servers || []).length} servers holding your files are the ones registered on X Layer. `,
+        el('a', { href: ENDPOINT + '/verify', target: '_blank', rel: 'noopener' }, 'See the proof'));
       else note.append(
         `Circuit ${v.circuit.replace(/\.tape$/, '')}, held by ${v.holder.slice(0, 6)}…${v.holder.slice(-4)}. Server list read from its container at block ${v.block?.toLocaleString() ?? '?'} and checked by SHA-256. `,
         v.deweb?.active ? el('span', {}, 'DeWEB site ', el('a', { href: v.deweb.url, target: '_blank', rel: 'noopener' }, 'live'), ` until ${new Date(v.deweb.paidUntil * 1000).getFullYear()}. `) : '',
@@ -1352,7 +1361,7 @@
     "The owner's keys can always upload.": '所有者的密钥始终可以上传。',
     'A test key can upload only to its own bucket, before it expires, within its quota.': '测试密钥只能在到期前、在额度内上传到它自己的桶。',
     'A paying agent can upload only to the agents bucket, within what it paid for.': '付费的智能体只能上传到 agents 桶，且不超过它付费的额度。',
-    'encrypted': '加密', 'public': '公开', 'Tape out': '流片', 'Circuit': '电路', 'Processor': '处理器', 'Transactions': '交易', 'Cost': '费用', 'Your wallet': '你的钱包', 'Checked': '已检查',
+    'Files': '文件', 'Copies': '副本', 'See the proof': '查看证明', 'encrypted': '加密', 'public': '公开', 'Tape out': '流片', 'Circuit': '电路', 'Processor': '处理器', 'Transactions': '交易', 'Cost': '费用', 'Your wallet': '你的钱包', 'Checked': '已检查',
     'buying the gates was simulated from your wallet on X Layer and goes through': '已在 X Layer 上用你的钱包模拟购买门电路，可以成功',
     'not simulated': '未模拟', 'No wallet found. Open this page in a browser with OKX Wallet.': '没有找到钱包。请在装有 OKX Wallet 的浏览器中打开这个页面。',
     'Connect the wallet that holds your circuit.': '请连接持有你电路的钱包。', 'Switch your wallet to X Layer first.': '请先把钱包切换到 X Layer。',
@@ -1402,6 +1411,8 @@
     [/^Repaired (\d+) missing pieces$/, (m) => `修复了 ${m[1]} 个缺失的分片`],
     [/^Repaired copies of (.+)$/, (m) => `修复了 ${m[1]} 的副本`],
     [/^All (\d+) pieces are on every server$/, (m) => `全部 ${m[1]} 个分片都在每台服务器上`],
+    [/^on (\d+) servers?$/, (m) => `在 ${m[1]} 台服务器上`],
+    [/^The (\d+) servers holding your files are the ones registered on X Layer\.$/, (m) => `存放你文件的 ${m[1]} 台服务器，正是在 X Layer 上登记的那些。`],
     [/^Files in (.+)$/, (m) => `${m[1]} 里的文件`],
     [/^(\d+) files?(?:, (\d+) folders?)?, (.+) here\. (Public bucket: stored as plain TapeRelay files\.|Encrypted before anything leaves the gateway\.)$/, (m) => `${m[1]} 个文件${m[2] ? `，${m[2]} 个文件夹` : ''}，共 ${m[3]}。${/Public/.test(m[4]) ? '公开桶：以普通 TapeRelay 文件存储。' : '离开网关前已加密。'}`],
     [/^(.+): all (\d+) pieces present$/, (m) => `${m[1]}：${m[2]} 个分片全部在`],

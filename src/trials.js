@@ -96,6 +96,8 @@ export class Trials {
         this.catalog.deleteBucket(t.bucket);
       }
       this.catalog.trials.delete(ak);
+      const ev = this.catalog.events;
+      for (let i = ev.length - 1; i >= 0; i--) if (ev[i].bucket === t.bucket) ev.splice(i, 1);
     }
     if (freed.length) this.catalog.save();
     return freed;

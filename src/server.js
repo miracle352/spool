@@ -56,7 +56,7 @@ export class Spool {
     this.log ??= () => {};
     this.inflight = 0;
     this.gcQueue = new Set();
-    this.events = []; // recent activity for the console
+    this.events = this.catalog?.events ?? []; // recent activity for the console (saved with the catalog)
     this.started = Date.now();
     try { this.publicUrl = process.env.SPOOL_PUBLIC_URL ? new URL(process.env.SPOOL_PUBLIC_URL) : null; } catch { this.publicUrl = null; }
   }
@@ -105,7 +105,7 @@ export class Spool {
 
   note(type, data) {
     this.events.push({ t: Date.now(), type, ...data });
-    if (this.events.length > 200) this.events.shift();
+    if (this.events.length > 200) this.events.splice(0, this.events.length - 200);
   }
 
   // ---------- storage helpers ----------
