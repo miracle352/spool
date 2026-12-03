@@ -50,6 +50,9 @@
   /* top bar */
   header.top { display: flex; align-items: center; gap: 16px; padding: 12px 22px; border-bottom: 1px solid var(--line); background: rgba(17, 14, 11, 0.85); backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 5; }
   .mark { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; text-decoration: none; color: var(--ink); }
+  .mark .back { display: none; color: var(--muted); margin-right: -3px; }
+  .mark:hover .back { color: var(--ink); }
+  @media (max-width: 720px) { .mark .back { display: block; } }
   .chip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--muted); background: var(--surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .chip strong { color: var(--ink); font-weight: 600; }
   .chip .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--verified); flex: none; animation: ping 2.2s infinite; }
@@ -359,7 +362,7 @@
 
 <div id="app" hidden>
   <header class="top">
-    <a class="mark" id="home-link" href="/"><svg class="reel" width="24" height="24" style="color:var(--signal)"><use href="#reel"/></svg>spool</a>
+    <a class="mark" id="home-link" href="/" aria-label="Back to the Spool home page"><svg class="back" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><svg class="reel" width="24" height="24" style="color:var(--signal)"><use href="#reel"/></svg>spool</a>
     <div class="chip" id="backend">Connecting…</div>
     <span class="ro-badge">Read-only demo</span>
     <span class="ondeweb" id="ondeweb" hidden>Running on X Layer DeWEB</span>
