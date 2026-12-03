@@ -27,7 +27,16 @@ const { values, positionals } = parseArgs({
 });
 
 const cmd = positionals[0] || 'serve';
-if (cmd === 'mcp') {
+if (cmd === 'settler-key') {
+  // A fresh wallet that only pays gas for collecting x402 payments. Printed here, on your machine, and nowhere else.
+  const { randomBytes } = await import('node:crypto');
+  const { addressOfKey } = await import('./settle.js');
+  const key = randomBytes(32).toString('hex');
+  console.log(`Settler wallet address: ${addressOfKey(key)}`);
+  console.log(`Private key (set it as SPOOL_SETTLER_KEY on your server, then close this window): ${key}`);
+  console.log('Send it a little OKB on X Layer for gas: 0.0002 OKB pays for about a hundred collections.');
+  process.exit(0);
+} else if (cmd === 'mcp') {
   // MCP over stdio: nothing else may write to stdout.
   const { runMcp } = await import('./mcp.js');
   await runMcp();
@@ -42,7 +51,7 @@ if (cmd === 'keys') {
 }
 
 if (!['serve', 'dev', 'restore'].includes(cmd)) {
-  console.error(`unknown command: ${cmd}\nusage: spool serve | spool dev | spool keys | spool restore`);
+  console.error(`unknown command: ${cmd}\nusage: spool serve | spool dev | spool keys | spool restore | spool settler-key`);
   process.exit(1);
 }
 
@@ -129,9 +138,19 @@ if (spool.trials) {
 }
 const { X402 } = await import('./x402.js');
 spool.x402 = X402.fromEnv(dataDir);
+if (spool.x402) {
+  const { Settler } = await import('./settle.js');
+  const { USDT0 } = await import('./x402.js');
+  spool.settler = Settler.fromEnv(USDT0, values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a));
+  if (spool.settler) {
+    const bal = await spool.settler.balance().catch(() => null);
+    console.log(`x402 payments are collected on X Layer; gas paid by ${spool.settler.address} (${bal === null ? '?' : (Number(bal) / 1e18).toFixed(6)} OKB)`);
+  }
+}
 if (spool.x402) console.log(`x402 payments on: bucket "${spool.x402.bucket}", ${spool.x402.perMiB} USDT0 per MiB to ${spool.x402.payTo}${spool.x402.okx ? ', settled through OKX' : ''}`);
 spool.checkpoints = await new Checkpointer({
   catalog, backend, masterKey, dataDir, intervalMs: Number(values['checkpoint-seconds']) * 1000,
+  decisions: spool.decisions, rule: () => { const p = spool.policy.describe(); return { circuit: p.circuit, version: p.version, netlistKeccak: p.netlistKeccak }; },
   log: values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a),
 }).init();
 spool.checkpoints.restoredFrom = restoredFrom;

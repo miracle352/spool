@@ -11,6 +11,7 @@ run() { echo; echo "== $1"; shift; "$@" || { echo "!! failed: $*"; fail=1; }; }
 run "upload rule circuit (256 answers, wrong circuit refused)" node test/policy.mjs
 run "share links open in TapeRelay's player format" node test/share-roundtrip.mjs
 run "TapeRelay dedup delete reproduction" node test/footgun-dedup-delete.mjs
+run "x402 collection signing and the decision log" node test/settle-decisions.mjs
 
 SPOOL_TRIAL_MIB=2 node src/cli.js dev --port $PORT --data "$DATA" --quiet > "$DATA/server.log" 2>&1 &
 SERVER=$!

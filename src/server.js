@@ -1,5 +1,6 @@
 // Spool: an S3-compatible gateway in front of TapeRelay (or a local store with the same model).
 import { Policy } from './policy.js';
+import { DecisionLog } from './decisions.js';
 import { createServer } from 'node:http';
 import { randomBytes, createHash } from 'node:crypto';
 import { mkdir, writeFile, rm, open } from 'node:fs/promises';
@@ -51,6 +52,7 @@ export class Spool {
   constructor(opts) {
     Object.assign(this, opts);
     this.policy ??= new Policy();
+    this.decisions ??= this.catalog ? new DecisionLog(this.catalog) : null;
     this.uploadsPaused ??= /^(1|true|yes|on)$/i.test(process.env.SPOOL_PAUSE_UPLOADS || '');
     this.region ??= 'us-east-1';
     this.log ??= () => {};
@@ -149,7 +151,7 @@ export class Spool {
     res.setHeader('x-amz-id-2', requestId);
     res.setHeader('Server', 'Spool');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Expose-Headers', 'ETag, x-amz-request-id, x-amz-version-id, Content-Range, x-amz-checksum-crc32');
+    res.setHeader('Access-Control-Expose-Headers', 'ETag, x-amz-request-id, x-amz-version-id, Content-Range, x-amz-checksum-crc32, x-spool-decision, x-spool-receipt, x-spool-rule-input');
     // "/" is both the landing page (browsers) and ListBuckets (signed S3 calls). Without these, a browser can reuse a
     // signed ListBuckets reply when someone later opens the site, and show XML instead of the page.
     res.setHeader('Vary', 'Accept, Authorization');
@@ -173,6 +175,7 @@ export class Spool {
       if (req.method === 'GET' && rawPath === '/_spool/public') return this.publicStatus(res);
       if (req.method === 'GET' && rawPath === '/_spool/verify') return await this.verifyOnChain(res, rawQuery);
       if (req.method === 'GET' && rawPath === '/_spool/policy') return this.sendJson(res, 200, this.policyStatus());
+      if (req.method === 'GET' && rawPath === '/_spool/decisions') return this.sendJson(res, 200, this.decisionsView(new URLSearchParams(rawQuery)));
       if (req.method === 'GET' && rawPath === '/favicon.ico') {
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#172031"><circle cx="12" cy="12" r="10.5" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/><circle cx="12" cy="5.5" r="1.6" stroke-width="1.4"/><circle cx="17.6" cy="15.2" r="1.6" stroke-width="1.4"/><circle cx="6.4" cy="15.2" r="1.6" stroke-width="1.4"/></svg>';
         res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }); return res.end(svg);
@@ -203,11 +206,12 @@ export class Spool {
       }
       if (req.method === 'PUT' && key) {
         // Every upload goes through Spool's upload rule (and its circuit on X Layer, once taped out).
-        this.enforceRule({
+        const d = this.enforceRule({
           owner: !trial, testKey: !!trial, agentPaid: false,
           keyActive: !!facts?.keyActive, fitsQuota: !!facts?.fitsQuota, sizeOk: !!facts?.sizeOk, ownBucket: !!facts?.ownBucket,
           paused: this.uploadsPaused,
         }, facts);
+        this.receiptHeaders(res, d.entry);
       }
       await this.dispatch(req, res, { bucket, key, query, auth });
     } catch (e) {
@@ -572,16 +576,37 @@ export class Spool {
     let payment;
     try { payment = await this.x402.verify(header, requirement); }
     catch (e) { this.note('x402-rejected', { size: len }); return send(402, this.x402.challenge(resource, len, e.message)); }
+    let decision;
     try {
-      this.enforceRule({ owner: false, testKey: false, agentPaid: true, keyActive: false, fitsQuota: false, sizeOk: len <= 100 * 1024 * 1024, ownBucket: bucket === this.x402.bucket, paused: this.uploadsPaused });
+      decision = this.enforceRule({ owner: false, testKey: false, agentPaid: true, keyActive: false, fitsQuota: false, sizeOk: len <= 100 * 1024 * 1024, ownBucket: bucket === this.x402.bucket, paused: this.uploadsPaused });
     } catch (e) { return send(e.status || 403, { error: e.message }); }
+    // Collect the payment on X Layer before storing anything, when this gateway has a settler wallet for gas.
+    let settlement = null;
+    if (this.settler) {
+      const auth = payment.payload?.payload || {};
+      try { settlement = await this.settler.settle(auth.authorization, auth.signature); }
+      catch (e) {
+        this.note('x402-rejected', { size: len });
+        return send(402, this.x402.challenge(resource, len, `payment could not be collected: ${e.message}`));
+      }
+    }
     if (!this.catalog.bucket(bucket)) this.catalog.createBucket(bucket, 'private');
-    res.setHeader('X-PAYMENT-RESPONSE', Buffer.from(JSON.stringify({ success: true, network: 'eip155:196', payer: payment.payer, transaction: null, settlement: 'pending' })).toString('base64'));
-    res.setHeader('Access-Control-Expose-Headers', 'ETag, X-PAYMENT-RESPONSE');
+    res.setHeader('X-PAYMENT-RESPONSE', Buffer.from(JSON.stringify({
+      success: true, network: 'eip155:196', payer: payment.payer,
+      transaction: settlement?.transaction || null, settlement: settlement ? 'settled' : 'pending',
+    })).toString('base64'));
+    res.setHeader('Access-Control-Expose-Headers', 'ETag, X-PAYMENT-RESPONSE, x-spool-decision, x-spool-receipt, x-spool-rule-input');
+    this.receiptHeaders(res, decision.entry);
     await this.putObject(req, res, { bucket, key, auth: { payloadHash: 'UNSIGNED-PAYLOAD' } });
-    this.note('x402-paid', { bucket, key, size: len, payer: payment.payer, amount: payment.value });
-    const settlement = await this.x402.settle(payment, requirement);
+    this.note(settlement ? 'x402-collected' : 'x402-paid', { bucket, key, size: len, payer: payment.payer, amount: payment.value, transaction: settlement?.transaction });
+    if (!settlement) settlement = await this.x402.settle(payment, requirement);
     await this.x402.record({ bucket, key, bytes: len, payer: payment.payer, amount: payment.value, nonce: payment.nonce, settlement });
+    if (settlement?.transaction) {
+      const c = (this.catalog.payments ??= { collected: 0, atomic: '0', last: [] });
+      c.collected++; c.atomic = (BigInt(c.atomic) + BigInt(payment.value)).toString();
+      c.last.push({ t: Date.now(), amount: payment.value, transaction: settlement.transaction }); c.last = c.last.slice(-20);
+      this.catalog.save();
+    }
   }
 
   // ---------- multipart ----------
@@ -733,6 +758,7 @@ export class Spool {
    */
   enforceRule(bits, facts = null) {
     const d = this.policy.decide(bits);
+    d.entry = this.decisions?.add({ input: d.input, allow: d.allow, onChain: d.onChain }) || null;
     const s = (this.ruleStats ??= { decided: 0, allowed: 0, denied: 0, byCircuit: 0, disagreements: 0 });
     s.decided++; if (d.onChain) s.byCircuit++;
     if (d.circuit !== null && d.circuit !== d.mirror) s.disagreements++;
@@ -745,6 +771,21 @@ export class Spool {
     if (bits.testKey && !bits.fitsQuota) throw new S3Error('QuotaExceeded', `This test key holds up to ${Math.round((facts?.quota || 0) / (1 << 20))} MiB. Delete something first.`, 403);
     if (bits.testKey && !bits.sizeOk) throw new S3Error('MissingContentLength', 'Uploads with a test key need a Content-Length.', 411);
     throw new S3Error('AccessDenied', 'Spool\'s upload rule does not allow this upload.', 403);
+  }
+
+  /** The upload's receipt: which entry of the public decision log decided it. */
+  receiptHeaders(res, e) {
+    if (!e) return;
+    res.setHeader('x-spool-decision', String(e.n));
+    res.setHeader('x-spool-receipt', e.h);
+    res.setHeader('x-spool-rule-input', String(e.input));
+  }
+
+  decisionsView(q) {
+    if (!this.decisions) return { error: 'no decision log on this gateway' };
+    const v = this.decisions.view({ after: Number(q.get('after')) || 0, limit: Math.min(Number(q.get('limit')) || 1000, 1000) });
+    const p = this.policy.describe();
+    return { rule: { circuit: p.circuit, version: p.version, inputs: p.inputs, netlistKeccak: p.netlistKeccak }, ...v };
   }
 
   policyStatus() {
@@ -848,7 +889,7 @@ export class Spool {
       events: this.events.slice(-12).map((e) => ({ t: e.t, type: e.type, size: e.size ?? e.bytes ?? null, sealed: e.sealed ?? null, objects: e.objects ?? null })),
       demo: this.demoKey || null,
       trials: this.trials ? { quotaMiB: Math.round(this.trials.quota / (1 << 20)), days: this.trials.days } : null,
-      x402: this.x402 ? { bucket: this.x402.bucket, payTo: this.x402.payTo, usdtPerMiB: this.x402.perMiB, asset: 'USDT0', network: 'eip155:196' } : null,
+      x402: this.x402 ? { bucket: this.x402.bucket, payTo: this.x402.payTo, usdtPerMiB: this.x402.perMiB, asset: 'USDT0', network: 'eip155:196', collecting: !!this.settler, settler: this.settler?.address || null, payments: this.catalog.payments || { collected: 0, atomic: '0', last: [] } } : null,
       uptime: Date.now() - this.started,
     };
     const b = Buffer.from(JSON.stringify(body));

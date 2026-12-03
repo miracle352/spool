@@ -7,6 +7,7 @@ import { join } from 'node:path';
 
 const MAGIC = Buffer.from('SPOOLCK1');
 export const POINTER = 'spool-catalog';
+const DECISIONS_POINTER = 'spool-decisions';
 
 function key(master, salt) { return Buffer.from(hkdfSync('sha256', master, salt, Buffer.from('spool/catalog/v1'), 32)); }
 
@@ -30,8 +31,9 @@ export function openCatalog(master, blob) {
 async function* once(buf) { yield buf; }
 
 export class Checkpointer {
-  constructor({ catalog, backend, masterKey, dataDir, intervalMs = 60_000, keep = 3, log = () => {} }) {
-    Object.assign(this, { catalog, backend, masterKey, intervalMs, keep, log });
+  constructor({ catalog, backend, masterKey, dataDir, intervalMs = 60_000, keep = 3, log = () => {}, decisions = null, rule = () => null }) {
+    Object.assign(this, { catalog, backend, masterKey, intervalMs, keep, log, decisions, rule });
+    this.decisionCopies = [];
     this.file = join(dataDir, 'checkpoints.json');
     this.history = [];
     this.lastSaved = 0;
@@ -73,12 +75,28 @@ export class Checkpointer {
       await writeFile(this.file + '.tmp', JSON.stringify(this.history));
       await rename(this.file + '.tmp', this.file);
       this.log(`catalog checkpoint stored on ${this.backend.kind}: ${stored.ref.slice(0, 12)}… (${blob.length} bytes)`);
+      await this.publishDecisions().catch((e) => this.log('decision log copy failed', e.message));
       return this.latest();
     } finally {
       this.running = false;
     }
   }
 }
+
+/** A plain, public copy of the upload decision log on TapeRelay, behind the signed "spool-decisions" pointer. */
+Checkpointer.prototype.publishDecisions = async function publishDecisions() {
+  const log = this.decisions;
+  if (!log || !log.state.n || log.published?.n === log.state.n) return;
+  const v = log.view();
+  const body = Buffer.from(JSON.stringify({ kind: 'spool-decisions', v: 1, rule: this.rule(), n: v.n, head: v.head, entries: v.entries }));
+  const stored = await this.backend.put(once(body), { name: 'spool-decisions.json', contentType: 'application/json' });
+  let pointer = null;
+  if (this.backend.publishPointer) pointer = await this.backend.publishPointer(DECISIONS_POINTER, stored.ref);
+  log.published = { ref: stored.ref, n: v.n, head: v.head, at: Date.now(), bytes: body.length, pointer: DECISIONS_POINTER, pointerVersion: pointer?.version ?? null };
+  this.decisionCopies.push(stored);
+  while (this.decisionCopies.length > 2) await this.backend.release(this.decisionCopies.shift().objects).catch(() => {});
+  this.log(`decision log copy stored on ${this.backend.kind}: ${stored.ref.slice(0, 12)}… (${v.n} decisions)`);
+};
 
 /** Fetch and decrypt the newest catalog checkpoint. Returns the catalog JSON text. */
 export async function restoreCatalog({ backend, masterKey }) {
