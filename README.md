@@ -14,6 +14,24 @@ SHA-256 addressed, copied to several servers and checked on every read. The app 
 
 Built for the X Layer TapeOut Accelerate hackathon (OKX Build X Series).
 
+## For judges
+
+Start with [the free test key](https://spoolhq.xyz) (no wallet), or the [read-only demo](https://spoolhq.xyz/console?demo=1).
+Everything below is live on X Layer mainnet and can be checked without trusting us.
+
+| Criterion | What Spool brings | Check it |
+|---|---|---|
+| **User value and commercial potential** | Every app that already saves files to Amazon S3 can store them on TapeRelay by changing one URL: the AWS CLI, rclone, restic, Cyberduck, the AWS SDKs. Storj and Filebase built businesses on this same S3 layer. Revenue: hosted accounts billed per GB-month in USDT, and AI agents paying per upload | [Who it's for](#who-its-for) · [the first real agent payment](https://www.oklink.com/xlayer/tx/0x1f836196e539d9ace74cffc91021747a873d2af75aeab4d54b76273a43135c60) |
+| **Innovation** | The only S3 front door for TapeRelay. Fixes TapeRelay's shared-piece delete bug. Who may upload is decided by a rule taped out as a circuit on X Layer, and every decision Spool makes can be replayed against it in your browser. Agents with no account pay a tenth of a cent with x402, collected on X Layer before the file is stored | [The delete bug, reproduced](test/footgun-dedup-delete.mjs) · [Check every decision](https://spoolhq.xyz/verify) |
+| **Ecosystem integration** | TapeRelay for every file, a TapeOut circuit for the upload rule, TapeKit to read the circuit's records, DeWEB for the console itself, USD₮0 on X Layer for payments | [What Spool uses](#what-spool-uses-from-tapeout-and-x-layer) · [the console on DeWEB](https://1421-2-265.tapekit.org/) |
+| **Product readiness and UX** | Live at spoolhq.xyz: one-click test keys, a console in English and Chinese that works on phones, setup guides for each tool, share links that open in TapeRelay's own player. 20/20 checks with the real AWS SDK, all tests run on every push, and a live stress test (100 MB upload, 200-file sync, rclone, restic) | [Docs](https://spoolhq.xyz/docs) · [Tested](#tested) |
+
+**A question we expect: why is the upload rule enforced by the gateway, not a contract?** Files go to TapeRelay's
+servers, not to a contract, so no contract can stop an upload, and a transaction per upload would cost gas on every
+file. So the gateway reads the rule from the chain, refuses to start if the chain's answers differ from its own, and
+publishes every decision with its inputs. Anyone can replay the full log against circuit #6, so a decision that broke
+the rule would be visible to everyone.
+
 ## Try it in two minutes
 
 1. Open [spoolhq.xyz](https://spoolhq.xyz) and click **Get a free test key**. You get your own S3 keys and a private
