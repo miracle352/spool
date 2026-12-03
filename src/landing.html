@@ -81,7 +81,15 @@
     .netstat > button .dot { margin-right: 0; }
   }
   .pill .btn, .lang button { white-space: nowrap; }
-  @media (max-width: 420px) { .pill { gap: 8px; padding-left: 12px; } .pill .btn.small { padding: 8px 12px; font-size: 14px; } .lang button { padding: 6px 9px; } }
+  /* phones: the bar spans the screen, and everything in it fits inside it */
+  @media (max-width: 560px) {
+    nav.pill { left: 12px; right: 12px; transform: none; width: auto; max-width: none; gap: 8px; padding: 6px 6px 6px 14px; }
+    nav.pill .lang { margin-left: auto; }
+    .pill .btn.small { padding: 8px 13px; font-size: 14px; }
+    .lang button { padding: 6px 9px; }
+  }
+  @media (max-width: 340px) { .brand { font-size: 0; } }
+  @media (max-width: 400px) { nav.pill { gap: 6px; padding-left: 12px; } .brand { font-size: 17px; gap: 6px; } .netstat { padding-left: 2px; border-left: 0; } .lang button { padding: 6px 7px; font-size: 12.5px; } .pill .btn.small { padding: 8px 11px; font-size: 13.5px; } }
   .netpop h4 { margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
   .netpop dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; font-size: 13px; }
   .netpop dt { color: var(--muted); }
