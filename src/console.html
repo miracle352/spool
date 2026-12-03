@@ -28,7 +28,7 @@
     --danger: #ff7a63;
     --radius-s: 6px;
     --radius-m: 12px;
-    --sans: "Schibsted Grotesk", system-ui, sans-serif;
+    --sans: "Schibsted Grotesk", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, monospace;
     color-scheme: dark;
   }
@@ -248,7 +248,7 @@
 
   /* sign-in */
   .signin { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 0%, rgba(242, 165, 65, 0.08), transparent 60%); }
-  .signin form { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 34px; width: 100%; max-width: 430px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); }
+  .signin form { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 34px; width: 100%; max-width: 430px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); }
   .signin .reel { width: 40px; height: 40px; color: var(--signal); }
   .signin h1 { margin: 14px 0 6px; font-size: 28px; letter-spacing: -0.02em; }
   .signin p { margin: 0; color: var(--muted); }
@@ -275,6 +275,10 @@
     #connect-btn, #tour-btn-console { display: none; }
     .filter { flex: 1; } .filter input { width: 100%; }
   }
+  .lang { display: flex; flex: none; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .lang button { border: 0; background: none; color: var(--muted); font: 500 13px var(--sans, inherit); padding: 6px 11px; cursor: pointer; white-space: nowrap; }
+  .lang button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .signin-lang { position: absolute; top: 18px; right: 18px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -297,6 +301,7 @@
   <form id="signin-form">
     <svg class="reel"><use href="#reel"/></svg>
     <h1>Spool console</h1>
+    <div class="lang signin-lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="zh" aria-pressed="false">中文</button></div>
     <p>Sign in with this gateway's S3 keys. Run <span class="mono">spool keys</span> on the server to see them.</p>
     <label class="field">Access key ID<input name="ak" autocomplete="username" required spellcheck="false"></label>
     <label class="field">Secret access key<input name="sk" type="password" autocomplete="current-password" required></label>
@@ -317,6 +322,7 @@
     <span class="ro-badge">Read-only demo</span>
     <span class="ondeweb" id="ondeweb" hidden>Running on X Layer DeWEB</span>
     <div class="spacer"></div>
+    <div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="zh" aria-pressed="false">中文</button></div>
     <button class="btn" id="tour-btn-console">Tour</button>
     <button class="btn" id="connect-btn">Connect a tool</button>
     <button class="btn" id="signout-btn">Sign out</button>
@@ -1264,6 +1270,203 @@
     }, () => { $('#signin').hidden = false; });
   } else if (saved) { try { creds = JSON.parse(saved); s3('GET', '/').then(boot, () => { $('#signin').hidden = false; }); } catch { $('#signin').hidden = false; } }
   else $('#signin').hidden = false;
+})();
+</script>
+<script>
+// Chinese for the console. The page is written in English; when Chinese is chosen, every piece of interface text
+// (including text added later: toasts, dialogs, the activity feed) is swapped through this table. Code, keys,
+// file names and file contents are never touched.
+(() => {
+  let lang = 'en';
+  try { lang = localStorage.getItem('spool-lang') === 'zh' ? 'zh' : 'en'; } catch {}
+  const toggle = (l) => { try { localStorage.setItem('spool-lang', l); } catch {} location.reload(); };
+  document.querySelectorAll('.lang button').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
+    b.addEventListener('click', () => { if (b.dataset.lang !== lang) toggle(b.dataset.lang); });
+  });
+  if (lang !== 'zh') return;
+  document.documentElement.lang = 'zh-CN';
+  document.title = 'Spool 控制台';
+
+  const W = {
+    'Spool console': 'Spool 控制台',
+    "Sign in with this gateway's S3 keys. Run": '用这个网关的 S3 密钥登录。在服务器上运行',
+    'on the server to see them.': '即可查看密钥。',
+    'Access key ID': '访问密钥 ID', 'Secret access key': '私密访问密钥', 'Sign in': '登录',
+    'No keys yet? Get your own private bucket in one click. No wallet needed.': '还没有密钥？一键领取你自己的私有桶，不需要钱包。',
+    'Get a free test key': '免费领取测试密钥', 'Continue with your test key': '继续使用你的测试密钥',
+    'Just looking?': '只是看看？', 'Open the read-only demo': '打开只读演示',
+    'Making your bucket…': '正在创建你的桶…', 'These keys were made in another browser.': '这些密钥是在另一个浏览器里创建的。',
+    'Connecting…': '连接中…', 'Read-only demo': '只读演示', 'Running on X Layer DeWEB': '运行在 X Layer DeWEB 上',
+    'Tour': '导览', 'Connect a tool': '连接工具', 'Sign out': '退出',
+    'Buckets': '桶', '+ New': '+ 新建', 'Your test key': '你的测试密钥', 'Show keys': '查看密钥',
+    'Safety': '安全', 'Check all copies now': '立即检查所有副本', 'Checking…': '检查中…',
+    'On X Layer': 'X Layer 上', 'Check now': '立即检查', 'Reading…': '读取中…',
+    'Put the upload rule on X Layer': '把上传规则放到 X Layer 上',
+    'This gateway': '这个网关', 'Your bucket': '你的桶', 'Activity': '动态',
+    'Objects': '对象', 'Data': '数据', 'Stored pieces': '存储的分片',
+    'local devnode': '本地开发节点', 'X Layer mainnet': 'X Layer 主网', ', circuit': '，电路', 'Local store': '本地存储', '(no network)': '（无网络）',
+    'servers complete': '台服务器完整', 'nothing stored yet': '还没有存储内容', 'not checked yet': '还没有检查',
+    'Nothing stored yet, so no copies to check.': '还没有存储内容，所以没有副本需要检查。',
+    'Copies have not been checked yet.': '副本还没有检查过。', 'Catalog not backed up yet.': '目录还没有备份。',
+    'Uploads, downloads and deletes show up here.': '上传、下载和删除会显示在这里。',
+    'Matches the chain': '与链上一致', 'Could not check': '无法检查', 'Mismatch found': '发现不一致',
+    'registered on chain': '已在链上登记', 'not on chain': '不在链上', 'DeWEB site': 'DeWEB 网站', 'live': '在线',
+    'Container on OKLink': '在 OKLink 上查看容器', 'See the full proof': '查看完整证明',
+    'Upload rule on chain.': '上传规则已上链。', 'Upload rule not on chain yet.': '上传规则还没有上链。',
+    'Filter this folder': '筛选这个文件夹', 'Filter files in this folder': '筛选这个文件夹里的文件', 'Location': '位置',
+    'Publish to DeWEB': '发布到 DeWEB', 'Upload files': '上传文件',
+    'Pick a bucket': '选择一个桶', 'Pick a bucket on the left': '在左边选择一个桶', 'Pick a bucket first.': '请先选择一个桶。',
+    'Create your first bucket': '创建你的第一个桶', 'No buckets yet': '还没有桶',
+    'Buckets hold your files. Anything you put in one is stored on TapeRelay.': '桶用来放你的文件。放进去的任何东西都存储在 TapeRelay 上。',
+    'Nothing matches that filter': '没有符合筛选条件的文件', 'This folder is empty': '这个文件夹是空的',
+    'Try a shorter name, or clear the filter.': '试试更短的名字，或者清除筛选。',
+    'Drop files here, or use Upload files. You can also copy them in with any S3 tool.': '把文件拖到这里，或者点“上传文件”。也可以用任何 S3 工具复制进来。',
+    'Name': '名称', 'Size': '大小', 'Modified': '修改时间', 'Loading…': '加载中…',
+    'Close details': '关闭详情', 'Close': '关闭', 'Type': '类型', 'Stored as': '存储方式', 'Encrypted before upload': '上传前已加密',
+    'Public TapeRelay file': '公开的 TapeRelay 文件', 'Pieces': '分片', 'Manifest': '清单',
+    'Download': '下载', 'Copy link': '复制链接', 'Delete': '删除', 'Copies on TapeRelay': 'TapeRelay 上的副本',
+    'Check again': '再检查一次', 'Complete': '完整', 'Repair missing copies': '修复缺失的副本', 'Repaired. Checking again.': '已修复，正在重新检查。',
+    'Share link': '分享链接', "Opens in TapeRelay's player. Anyone with the link can view the file.": '在 TapeRelay 播放器中打开。拿到链接的人都能查看文件。',
+    "Stores an encrypted copy that opens in TapeRelay's player, with the key only in the link.": '存一份加密副本，可在 TapeRelay 播放器中打开，密钥只在链接里。',
+    'Open in TapeRelay player': '在 TapeRelay 播放器中打开', 'Copy share link': '复制分享链接', 'Share link copied': '分享链接已复制',
+    'Storing a shareable copy…': '正在存储可分享的副本…', 'Share link ready and copied': '分享链接已生成并复制', 'Share link ready': '分享链接已生成',
+    'Share in TapeRelay player': '用 TapeRelay 播放器分享', 'Copy this share link:': '复制这个分享链接：',
+    'Link copied. It works for 7 days.': '链接已复制，7 天内有效。', 'Copy this link (works for 7 days):': '复制这个链接（7 天内有效）：',
+    'Storing': '存储中', 'Stored': '已存储', 'Failed': '失败', 'Copied': '已复制', 'Select the text and copy it': '请选中文本后复制',
+    'New bucket': '新建桶',
+    "Private buckets are encrypted before anything leaves the gateway. Public buckets are stored as plain TapeRelay files that anyone with the file's hash can read.": '私有桶的内容在离开网关前就会加密。公开桶以普通 TapeRelay 文件存储，任何拿到文件哈希的人都能读取。',
+    'Access': '访问权限', 'Private (encrypted)': '私有（加密）', 'Public': '公开', 'Cancel': '取消', 'Create bucket': '创建桶',
+    'Files become a website on X Layer, stored on chain at your circuit and checked byte by byte by TapeKit when someone opens it. Your wallet signs each write. Spool never holds your key.': '文件会变成 X Layer 上的网站，存储在你电路的链上，有人打开时由 TapeKit 逐字节校验。每次写入都由你的钱包签名，Spool 从不持有你的私钥。',
+    'What to publish': '发布什么', 'Files in this folder': '这个文件夹里的文件', 'This Spool console': '这个 Spool 控制台',
+    'Folder on your DeWEB site (empty for the top level)': 'DeWEB 网站上的文件夹（留空表示根目录）',
+    'Check what it takes': '查看需要什么', 'Connect wallet': '连接钱包', 'Publish': '发布',
+    'Website': '网站', 'On chain as': '链上名称', 'Owner wallet': '所有者钱包', 'To write': '要写入', 'Estimated gas': '预计 Gas',
+    'nothing, everything is already on chain': '无，全部已在链上', 'DeWEB name': 'DeWEB 名称', 'Path': '路径', 'State': '状态',
+    'No wallet found. Open this page in OKX Wallet or a browser with a wallet.': '没有找到钱包。请在 OKX Wallet 或装有钱包的浏览器中打开这个页面。',
+    'Wallet connection was cancelled': '钱包连接已取消', 'Some parts are not on chain yet. Press Check again.': '有些部分还没上链。请点“再检查一次”。',
+    'Published. Every file on chain matches, checked against X Layer.': '已发布。链上每个文件都已对照 X Layer 核对一致。',
+    'Published to DeWEB': '已发布到 DeWEB', 'Publishing stopped': '发布已停止', 'Reading X Layer…': '正在读取 X Layer…',
+    'Every upload through Spool is decided by one rule. Taped out as a TapeOut circuit, anyone can read it on chain and nobody, you included, can quietly change it. The gateway then allows an upload only when the circuit and its own copy of the rule agree.': '经过 Spool 的每次上传都由一条规则决定。把它流片成 TapeOut 电路后，任何人都能在链上读到它，任何人（包括你）都无法悄悄修改。之后，只有电路和网关自己的规则副本一致同意时，上传才会被允许。',
+    'Nothing goes through while uploads are paused.': '上传暂停时，任何上传都不会通过。',
+    "The owner's keys can always upload.": '所有者的密钥始终可以上传。',
+    'A test key can upload only to its own bucket, before it expires, within its quota.': '测试密钥只能在到期前、在额度内上传到它自己的桶。',
+    'A paying agent can upload only to the agents bucket, within what it paid for.': '付费的智能体只能上传到 agents 桶，且不超过它付费的额度。',
+    'encrypted': '加密', 'public': '公开', 'Tape out': '流片', 'Circuit': '电路', 'Processor': '处理器', 'Transactions': '交易', 'Cost': '费用', 'Your wallet': '你的钱包', 'Checked': '已检查',
+    'buying the gates was simulated from your wallet on X Layer and goes through': '已在 X Layer 上用你的钱包模拟购买门电路，可以成功',
+    'not simulated': '未模拟', 'No wallet found. Open this page in a browser with OKX Wallet.': '没有找到钱包。请在装有 OKX Wallet 的浏览器中打开这个页面。',
+    'Connect the wallet that holds your circuit.': '请连接持有你电路的钱包。', 'Switch your wallet to X Layer first.': '请先把钱包切换到 X Layer。',
+    'Stopped': '已停止', 'Upload rule is on X Layer': '上传规则已在 X Layer 上',
+    'Finishing your earlier tape-out (reading it from X Layer)…': '正在完成你之前的流片（从 X Layer 读取）…',
+    'Your test key is ready': '你的测试密钥已就绪', 'Endpoint': '地址', 'Copy': '复制',
+    "Save the secret now. It stays in this browser, but nobody can show it to you again if it's lost.": '请现在保存私密密钥。它会留在这个浏览器里，但如果丢失，没有人能再给你看。',
+    'Copy commands': '复制命令', 'Start uploading': '开始上传',
+    'Spool speaks the S3 API. Point any S3 tool at this endpoint with your keys and its files are stored on TapeRelay.': 'Spool 说的是 S3 API。用你的密钥把任何 S3 工具指向这个地址，文件就会存储在 TapeRelay 上。',
+    'Done': '完成', 'Skip': '跳过',
+    'Buckets hold your files, like folders on Amazon S3. Private ones are encrypted before anything leaves the gateway.': '桶用来放你的文件，就像 Amazon S3 上的文件夹。私有桶的内容在离开网关前就会加密。',
+    'Your files': '你的文件',
+    'Everything here was stored through the S3 API: from this page, the AWS CLI, rclone or any SDK. Click a file to see where it lives.': '这里的一切都是通过 S3 API 存进来的：来自这个页面、AWS CLI、rclone 或任何 SDK。点击文件可以看到它存在哪里。',
+    'Each track is one TapeRelay server. Every 1 MiB piece of the file is on every server, and each is checked by its SHA-256.': '每一条代表一台 TapeRelay 服务器。文件的每个 1 MiB 分片都在每台服务器上，并按 SHA-256 逐一校验。',
+    'Always checked': '持续检查',
+    'The keeper sweeps every server and repairs missing pieces. The catalog itself is backed up to TapeRelay behind a signed pointer.': '守护进程会巡检每台服务器并修复缺失的分片。目录本身也通过签名指针备份到 TapeRelay。',
+    'Stores, reads, deletes and repairs as they happen.': '实时显示存储、读取、删除和修复。',
+    'Use your own tools': '用你自己的工具',
+    'Copy ready-made settings for the AWS CLI, rclone, boto3, the JavaScript SDK or restic.': '复制 AWS CLI、rclone、boto3、JavaScript SDK 或 restic 的现成配置。',
+    'Those keys do not match this gateway. Check them with `spool keys`.': '这些密钥和这个网关不匹配。请用 `spool keys` 核对。',
+  };
+  const ago = (s) => s.replace(/just now/g, '刚刚').replace(/(\d+) min ago/g, '$1 分钟前').replace(/(\d+) h ago/g, '$1 小时前');
+  const P = [
+    [/^(.+) used$/, (m) => `已用 ${m[1]}`],
+    [/^, (\d+) TapeRelay servers?$/, (m) => `，${m[1]} 台 TapeRelay 服务器`],
+    [/^(.+) of (.+)$/, (m, s) => (/\d/.test(m[1]) && /\d/.test(m[2]) && !/ /.test(m[1].replace(/ [KMGT]?i?B$/, '')) ? `${m[1]} / ${m[2]}` : null)],
+    [/^Private and encrypted, on the same TapeRelay servers as everything else\. Expires in (\d+) days? \((.+)\), then it's deleted\.$/, (m) => `私有且加密，和其他文件存在同样的 TapeRelay 服务器上。${m[1]} 天后（${m[2]}）到期并删除。`],
+    [/^Last copy check failed: (.+)\.$/, (m) => `上次副本检查失败：${m[1]}。`],
+    [/^(\d+) servers? (?:are|is) missing copies\.$/, (m) => `${m[1]} 台服务器缺少副本。`],
+    [/^All copies complete on (\d+) servers?\.$/, (m) => `${m[1]} 台服务器上的副本全部完整。`],
+    [/^Checked (.+?)(?:, repaired (\d+) pieces)?\.$/, (m) => `${ago(m[1])}检查过${m[2] ? `，修复了 ${m[2]} 个分片` : ''}。`],
+    [/^Catalog backed up to TapeRelay (.+)\.$/, (m) => `目录已在${ago(m[1])}备份到 TapeRelay。`],
+    [/^Catalog restored from its TapeRelay backup (.+); it backs up again after the next change\.$/, (m) => `目录已在${ago(m[1])}从 TapeRelay 备份恢复；下次有改动后会再次备份。`],
+    [/^Stored (.+) \((.+?)(, encrypted)?(?:, (\d+) parts)?\)$/, (m) => `已存储 ${m[1]}（${m[2]}${m[3] ? '，已加密' : ''}${m[4] ? `，${m[4]} 个分段` : ''}）`],
+    [/^Read (.+) of (.+)$/, (m) => `读取了 ${m[2]} 的 ${m[1]}`],
+    [/^Deleted (\d+) objects from (.+)$/, (m) => `从 ${m[2]} 删除了 ${m[1]} 个对象`],
+    [/^Deleted bucket (.+)$/, (m) => `删除了桶 ${m[1]}`],
+    [/^Deleted (.+), kept (\d+) pieces another file still uses$/, (m) => `删除了 ${m[1]}，保留了另一个文件仍在使用的 ${m[2]} 个分片`],
+    [/^Deleted (.+)$/, (m) => `已删除 ${m[1]}`],
+    [/^Released (\d+) unused pieces on TapeRelay$/, (m) => `在 TapeRelay 上释放了 ${m[1]} 个不再使用的分片`],
+    [/^Copied (.+) to (.+?)( without re-uploading)?$/, (m) => `把 ${m[1]} 复制到 ${m[2]}${m[3] ? '，无需重新上传' : ''}`],
+    [/^Created (private|public) bucket (.+)$/, (m) => `创建了${m[1] === 'public' ? '公开' : '私有'}桶 ${m[2]}`],
+    [/^Created (.+)$/, (m) => `已创建 ${m[1]}`],
+    [/^Made a test key with its own bucket, (.+)$/, (m) => `创建了一把测试密钥和它自己的桶 ${m[1]}`],
+    [/^Made a TapeRelay share link for (.+)$/, (m) => `为 ${m[1]} 生成了 TapeRelay 分享链接`],
+    [/^Repaired (\d+) missing pieces across (.+)$/, (m) => `修复了 ${m[2]} 中 ${m[1]} 个缺失的分片`],
+    [/^Repaired (\d+) missing pieces$/, (m) => `修复了 ${m[1]} 个缺失的分片`],
+    [/^Repaired copies of (.+)$/, (m) => `修复了 ${m[1]} 的副本`],
+    [/^All (\d+) pieces are on every server$/, (m) => `全部 ${m[1]} 个分片都在每台服务器上`],
+    [/^Files in (.+)$/, (m) => `${m[1]} 里的文件`],
+    [/^(\d+) files?(?:, (\d+) folders?)?, (.+) here\. (Public bucket: stored as plain TapeRelay files\.|Encrypted before anything leaves the gateway\.)$/, (m) => `${m[1]} 个文件${m[2] ? `，${m[2]} 个文件夹` : ''}，共 ${m[3]}。${/Public/.test(m[4]) ? '公开桶：以普通 TapeRelay 文件存储。' : '离开网关前已加密。'}`],
+    [/^(.+): all (\d+) pieces present$/, (m) => `${m[1]}：${m[2]} 个分片全部在`],
+    [/^(.+): (\d+) pieces missing$/, (m) => `${m[1]}：缺少 ${m[2]} 个分片`],
+    [/^Unreachable \((.+)\)$/, (m) => `无法连接（${m[1]}）`],
+    [/^Could not check copies: (.+)$/, (m) => `无法检查副本：${m[1]}`],
+    [/^Could not reach the gateway: (.+)$/, (m) => `无法连接网关：${m[1]}`],
+    [/^Could not make a test key \((\d+)\)$/, (m) => `无法创建测试密钥（${m[1]}）`],
+    [/^Upload of (.+) failed: network error$/, (m) => `${m[1]} 上传失败：网络错误`],
+    [/^Upload of (.+) failed$/, (m) => `${m[1]} 上传失败`],
+    [/^Delete (.+)\? Pieces that other files still use are kept\.$/, (m) => `删除 ${m[1]}？其他文件仍在使用的分片会被保留。`],
+    [/^(\d+) on TapeRelay(?:, (\d+) for the share link)?(?:, (\d+) shared with other files)?$/, (m) => `TapeRelay 上 ${m[1]} 个${m[2] ? `，分享链接用 ${m[2]} 个` : ''}${m[3] ? `，与其他文件共用 ${m[3]} 个` : ''}`],
+    [/^Next \((\d+)\/(\d+)\)$/, (m) => `下一步（${m[1]}/${m[2]}）`],
+    [/^You have a test key in this browser for (.+)\.$/, (m) => `这个浏览器里已有一把用于 ${m[1]} 的测试密钥。`],
+    [/^A private bucket called (.+), up to (.+), until (.+)\. Use it from this page, or from any S3 tool with these keys\.$/, (m) => `一个名为 ${m[1]} 的私有桶，最多 ${m[2]}，有效期到 ${m[3]}。可以在这个页面使用，也可以用这些密钥在任何 S3 工具中使用。`],
+    [/^Circuit (\S+), held by (\S+)\. Server list read from its container at block (\S+) and checked by SHA-256\.$/, (m) => `电路 ${m[1]}，持有者 ${m[2]}。服务器名单在区块 ${m[3]} 从它的容器读取，并经 SHA-256 校验。`],
+    [/^until (\d{4})\.$/, (m) => `有效期到 ${m[1]} 年。`],
+    [/^Circuit #(\d+) \((\d+) NAND gates\); all 256 answers match the gateway's rule\. ([\d,]+) uploads? decided by it since the last restart\.$/, (m) => `电路 #${m[1]}（${m[2]} 个 NAND 门）；全部 256 个答案都与网关的规则一致。自上次重启以来，它决定了 ${m[3]} 次上传。`],
+    [/^It runs in the gateway only \((\d+) gates, ready to tape out\)\.$/, (m) => `目前只在网关中运行（${m[1]} 个门，可以流片）。`],
+    [/^Connected (\S+)\.$/, (m) => `已连接 ${m[1]}。`],
+    [/^Connected (\S+), but your circuit belongs to (\S+)\. Switch accounts\.$/, (m) => `已连接 ${m[1]}，但你的电路属于 ${m[2]}。请切换账户。`],
+    [/^Connected (\S+), owner of (.+)\.$/, (m) => `已连接 ${m[1]}，${m[2]} 的所有者。`],
+    [/^Connected (\S+), but (.+) belongs to (\S+)\. Switch accounts in your wallet\.$/, (m) => `已连接 ${m[1]}，但 ${m[2]} 属于 ${m[3]}。请在钱包里切换账户。`],
+    [/^Connect (\S+), the wallet that owns (.+)\.$/, (m) => `请连接 ${m[1]}，也就是 ${m[2]} 的所有者钱包。`],
+    [/^Spool upload rule, (\d+) NAND gates, 8 inputs$/, (m) => `Spool 上传规则，${m[1]} 个 NAND 门，8 个输入`],
+    [/^(.+) \((\S+)\), public TapeOut processor that sells gates for OKB$/, (m) => `${m[1]}（${m[2]}），用 OKB 出售门电路的公开 TapeOut 处理器`],
+    [/^([\d.]+) OKB in TapeOut fees \+ about ([\d.]+) OKB gas = ([\d.]+) OKB$/, (m) => `TapeOut 费用 ${m[1]} OKB + 约 ${m[2]} OKB Gas = ${m[3]} OKB`],
+    [/^Tape out \((\d+) transactions?, ([\d.]+) OKB\)$/, (m) => `流片（${m[1]} 笔交易，${m[2]} OKB）`],
+    [/^Publish \((\d+) transactions?\)$/, (m) => `发布（${m[1]} 笔交易）`],
+    [/^(\d+) transactions?, (.+)$/, (m) => `${m[1]} 笔交易，${m[2]}`],
+    [/^about ([\d.]+) OKB \(wallet has ([\d.]+) OKB\)$/, (m) => `约 ${m[1]} OKB（钱包余额 ${m[2]} OKB）`],
+    [/^not turned on yet; the first transaction turns it on \(fee on X Layer: (.+)\)$/, (m) => `尚未开启；第一笔交易会开启它（X Layer 上的费用：${m[1] === 'none' ? '无' : m[1]}）`],
+    [/^Transaction (\d+) did not go through \((\S+)\)\. Press Check again: anything already bought is kept\.$/, (m) => `第 ${m[1]} 笔交易没有成功（${m[2]}）。请点“再检查一次”：已买到的部分会保留。`],
+    [/^Transaction (\d+) failed on chain \((\S+)\)\. Press Check again to continue from where it stopped\.$/, (m) => `第 ${m[1]} 笔交易在链上失败（${m[2]}）。请点“再检查一次”，从中断处继续。`],
+    [/^No receipt yet for (\S+)\. Check your wallet, then press Check again: finished parts are kept\.$/, (m) => `${m[1]} 还没有回执。请检查钱包，然后点“再检查一次”：已完成的部分会保留。`],
+    [/^Done\. Spool's upload rule is circuit #(\d+) on X Layer, and all 256 answers match\.$/, (m) => `完成。Spool 的上传规则是 X Layer 上的电路 #${m[1]}，全部 256 个答案一致。`],
+    [/^The transactions went through; reading the new circuit failed: (.+)\. Close and reopen this window to retry reading\. Do not tape out again\.$/, (m) => `交易已成功；读取新电路失败：${m[1]}。请关闭并重新打开这个窗口再读取一次。不要再次流片。`],
+  ];
+  const tr = (raw) => {
+    const s = raw.trim();
+    if (!s || !/[A-Za-z]/.test(s)) return null;
+    let out = W[s];
+    if (out === undefined) for (const [re, fn] of P) { const m = s.match(re); if (m) { out = fn(m, s); if (out) break; } }
+    if (!out) return null;
+    return raw.slice(0, raw.indexOf(s)) + out + raw.slice(raw.indexOf(s) + s.length);
+  };
+  const SKIP = 'pre, code, script, style, .mono, .snippet, textarea';
+  const ATTRS = ['placeholder', 'title', 'aria-label'];
+  const doText = (n) => { const p = n.parentElement; if (!p || p.closest(SKIP)) return; const v = tr(n.nodeValue); if (v && v !== n.nodeValue) n.nodeValue = v; };
+  const doEl = (e) => {
+    if (e.closest(SKIP)) return;
+    for (const a of ATTRS) { const v = e.getAttribute(a); if (v && !e.matches('dt[title]')) { const t = tr(v); if (t) e.setAttribute(a, t); } }
+    const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) doText(n);
+    e.querySelectorAll('[placeholder],[title],[aria-label]').forEach((x) => { if (x.closest(SKIP) || x.matches('dt[title], li[title]')) return; for (const a of ATTRS) { const v = x.getAttribute(a); if (v) { const t = tr(v); if (t) x.setAttribute(a, t); } } });
+  };
+  doEl(document.body);
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === 'characterData') doText(m.target);
+      else m.addedNodes.forEach((n) => (n.nodeType === 3 ? doText(n) : n.nodeType === 1 && doEl(n)));
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  const c = window.confirm, pr = window.prompt;
+  window.confirm = (msg) => c.call(window, tr(String(msg)) || msg);
+  window.prompt = (msg, v) => pr.call(window, tr(String(msg)) || msg, v);
 })();
 </script>
 </body>
