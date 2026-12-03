@@ -1185,8 +1185,12 @@
     if (!w) { payOut(el('p', { class: 'bad' }, 'No wallet found. Open this page in OKX Wallet or a browser with a wallet.')); return; }
     const go = $('#pay-go'); go.disabled = true;
     try {
-      payOut(el('p', { class: 'muted' }, 'Connect your wallet…'));
+      payOut(el('p', { class: 'muted' }, 'Choose the wallet to pay from…'));
+      // Ask the wallet to show its account picker, so you can pay from a different account than the one this site used before.
+      try { await w.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] }); }
+      catch (e) { if (e.code === 4001) throw e; }
       const [from] = await w.request({ method: 'eth_requestAccounts' });
+      if (pay.x402?.payTo && from.toLowerCase() === pay.x402.payTo.toLowerCase()) throw new Error(`${shortA(from)} is the wallet being paid. Pick a different account in your wallet, or disconnect this site in your wallet's connected sites and try again.`);
       try { await w.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0xc4' }] }); }
       catch (e) { if (e.code === 4902) await w.request({ method: 'wallet_addEthereumChain', params: [{ chainId: '0xc4', chainName: 'X Layer', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: ['https://rpc.xlayer.tech'], blockExplorerUrls: ['https://www.oklink.com/xlayer'] }] }); else throw e; }
       const now = Math.floor(Date.now() / 1000);
@@ -1515,6 +1519,7 @@
     [/^Repaired copies of (.+)$/, (m) => `修复了 ${m[1]} 的副本`],
     [/^All (\d+) pieces are on every server$/, (m) => `全部 ${m[1]} 个分片都在每台服务器上`],
     [/^this wallet is the one being paid; pay from a different wallet$/, () => '这个钱包就是收款方；请换一个钱包付款'],
+    [/^(0x\S+) is the wallet being paid\. Pick a different account in your wallet, or disconnect this site in your wallet's connected sites and try again\.$/, (m) => `${m[1]} 就是收款钱包。请在钱包里换一个账户，或者在钱包的“已连接网站”里断开这个网站后再试。`],
     [/^Sign the (.+) payment in your wallet…$/, (m) => `请在钱包里签署 ${m[1]} 的付款…`],
     [/^(0x\S+) \(circuit holder\)$/, (m) => `${m[1]}（电路持有者）`],
     [/^The gateway answered (\d+) instead of a price\.$/, (m) => `网关返回了 ${m[1]}，而不是报价。`],
