@@ -910,7 +910,10 @@ export class Spool {
         this.verifier ??= new (await import('./verify.js')).Verifier({ account: be.account, servers: be.servers });
         const { holder } = await this.verifier.check();
         const { planTapeout, findTapedOut } = await import('./policy.js');
-        if (rawPath === '/_spool/policy/plan') return send(200, { ...(await planTapeout({ holder })), current: this.policyStatus() });
+        if (rawPath === '/_spool/policy/plan') {
+          if (this.policy.circuit && !q.has('again')) return send(409, { error: `The upload rule is already on X Layer as circuit #${this.policy.circuit.id}. There is nothing to tape out.`, current: this.policyStatus() });
+          return send(200, { ...(await planTapeout({ holder })), current: this.policyStatus() });
+        }
         if (req.method !== 'POST') return send(405, { error: 'Use POST.' });
         const found = q.get('tx') ? await findTapedOut(q.get('tx'), { holder }) : { circuits: q.get('circuits'), id: Number(q.get('id')) };
         await this.policy.load(found);

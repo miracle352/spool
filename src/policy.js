@@ -98,7 +98,14 @@ export async function rpc(method, params) {
   }
   throw new Error(`X Layer RPC unreachable: ${last?.message}`);
 }
-export const call = (to, data, from) => rpc('eth_call', [{ to, data, ...(from ? { from } : {}) }, 'latest']);
+export async function call(to, data, from) {
+  for (let attempt = 0; ; attempt++) {
+    const out = await rpc('eth_call', [{ to, data, ...(from ? { from } : {}) }, 'latest']);
+    if (out && out !== '0x') return out;
+    if (attempt >= 5) throw new Error('X Layer returned no data. The newest block may not have reached every RPC node yet; try again in a few seconds.');
+    await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+  }
+}
 const hexBytes = (x) => (typeof x === 'string' ? Buffer.from(x.replace(/^0x/, ''), 'hex') : Buffer.from(x));
 
 /** The live rule: the taped-out circuit plus the plain-code mirror. */

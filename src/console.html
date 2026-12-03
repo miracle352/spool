@@ -1071,14 +1071,31 @@
         if (!rc || rc.status !== '0x1') throw new Error(`Transaction ${i + 1} did not go through (${hash}). Press Check again: anything already bought is kept.`);
         li.className = 'done'; li.textContent = `${t.label}  ✓`; last = hash;
       }
-      const r = await (await s3('POST', '/_spool/policy/record', { tx: last })).json();
-      if (r.error) throw new Error(r.error);
-      $('#rule-out').append(el('p', { class: 'ok', style: 'margin:0' }, `Done. Spool's upload rule is circuit #${r.circuit.id} on X Layer, and all 256 answers match.`));
-      toast('Upload rule is on X Layer'); loadRule();
+      rl.done = last;
+      try { localStorage.setItem('spool-rule-tx', last); } catch {}
+      await ruleRecord(last);
     } catch (e) { toast(e.message || 'Stopped', true); $('#rule-out').append(el('p', { class: 'bad', style: 'margin:0' }, e.message || 'Stopped')); }
     rl.busy = false; ruleWallet();
   }
-  $('#rule-btn').addEventListener('click', () => { $('#rule-out').hidden = true; $('#rule-actions').hidden = true; $('#rule-check').textContent = 'Check what it takes'; $('#rule-dialog').showModal(); });
+  // Recording only reads the chain. If it fails (an RPC node a block behind), retry this step alone: never pay twice.
+  async function ruleRecord(tx) {
+    $('#rule-go').hidden = true; $('#rule-connect').hidden = true;
+    for (let i = 0; i < 6; i++) {
+      try {
+        const r = await (await s3('POST', '/_spool/policy/record', { tx })).json();
+        if (r.error) throw new Error(r.error);
+        $('#rule-out').append(el('p', { class: 'ok', style: 'margin:0' }, `Done. Spool's upload rule is circuit #${r.circuit.id} on X Layer, and all 256 answers match.`));
+        try { localStorage.removeItem('spool-rule-tx'); } catch {}
+        toast('Upload rule is on X Layer'); loadRule(); return;
+      } catch (e) { if (i === 5) { $('#rule-out').append(el('p', { class: 'bad', style: 'margin:0' }, `The transactions went through; reading the new circuit failed: ${e.message}. Close and reopen this window to retry reading. Do not tape out again.`)); } }
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+  $('#rule-btn').addEventListener('click', () => {
+    $('#rule-out').hidden = true; $('#rule-actions').hidden = true; $('#rule-go').hidden = false; $('#rule-check').textContent = 'Check what it takes'; $('#rule-dialog').showModal();
+    let pending = null; try { pending = localStorage.getItem('spool-rule-tx'); } catch {}
+    if (pending) { $('#rule-out').hidden = false; $('#rule-out').replaceChildren(el('p', { style: 'margin:0' }, 'Finishing your earlier tape-out (reading it from X Layer)…')); ruleRecord(pending); }
+  });
   $('#rule-check').addEventListener('click', rulePlan);
   $('#rule-connect').addEventListener('click', ruleConnect);
   $('#rule-go').addEventListener('click', ruleGo);
