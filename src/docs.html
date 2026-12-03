@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spool docs: use TapeRelay from the tools you already have</title>
+<meta name="description" content="Settings for the AWS CLI, rclone, restic, boto3, the JavaScript SDK, MCP and x402 with Spool, the S3 gateway for TapeRelay on X Layer.">
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #110e0b; --paper: #1a1612; --paper-2: #221d17; --deep: #0a0806;
+    --ink: #f1e8da; --muted: #a6998a; --faint: #6f6457; --line: #2f2821; --line-strong: #463c32;
+    --signal: #f2a541; --verified: #5cc6a6; --danger: #ff7a63;
+    --sans: "Schibsted Grotesk", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scroll-padding-top: 84px; }
+  html[data-lang="en"] .zh, html[data-lang="zh"] .en { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); }
+  a { color: var(--signal); }
+  :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+  header { border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(17, 14, 11, 0.94); backdrop-filter: blur(8px); z-index: 5; }
+  header .wrap { display: flex; align-items: center; gap: 14px; height: 64px; }
+  .mark { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 20px; color: var(--ink); text-decoration: none; letter-spacing: -0.02em; }
+  .mark svg { width: 24px; height: 24px; color: var(--signal); }
+  .mark small { font: 500 14px var(--sans); color: var(--muted); letter-spacing: 0; }
+  header .sp { flex: 1; }
+  header nav { display: flex; gap: 6px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line-strong); background: none; color: var(--ink); padding: 7px 14px; border-radius: 999px; font: 500 14px var(--sans); cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn:hover { border-color: var(--ink); }
+  .btn.primary { background: var(--signal); border-color: var(--signal); color: #1a1209; font-weight: 600; }
+  .lang { display: flex; flex: none; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .lang button { border: 0; background: none; color: var(--muted); font: 500 13px var(--sans); padding: 6px 11px; cursor: pointer; white-space: nowrap; }
+  .lang button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+  .layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 56px; }
+  .toc { position: sticky; top: 64px; align-self: start; padding: 40px 0; max-height: calc(100vh - 64px); overflow: auto; }
+  .toc p { margin: 18px 0 6px; font-size: 13px; color: var(--faint); }
+  .toc p:first-child { margin-top: 0; }
+  .toc a { display: block; padding: 5px 0 5px 12px; border-left: 1px solid var(--line); color: var(--muted); text-decoration: none; font-size: 15px; }
+  .toc a:hover { color: var(--ink); }
+  .toc a.on { color: var(--ink); border-left: 2px solid var(--signal); padding-left: 11px; }
+
+  main { padding: 40px 0 90px; min-width: 0; max-width: 760px; }
+  h1 { font-size: clamp(32px, 4.6vw, 50px); line-height: 1.04; letter-spacing: -0.035em; margin: 0 0 14px; font-weight: 800; }
+  .lede { color: var(--muted); font-size: 18px; margin: 0 0 26px; max-width: 62ch; }
+  section { padding-top: 22px; margin-top: 30px; border-top: 1px solid var(--line); }
+  h2 { font-size: 26px; letter-spacing: -0.02em; margin: 0 0 8px; display: flex; align-items: center; gap: 12px; }
+  h2 .tool { width: 34px; height: 34px; border-radius: 9px; background: var(--paper-2); border: 1px solid var(--line); display: grid; place-items: center; color: var(--signal); flex: none; }
+  h2 .tool svg { width: 18px; height: 18px; }
+  h3 { font-size: 17px; margin: 22px 0 6px; }
+  p, li { color: #d9cfc1; }
+  p { margin: 0 0 12px; max-width: 68ch; }
+  ul { padding-left: 20px; margin: 0 0 12px; } li { margin: 4px 0; max-width: 66ch; }
+  code { font: 14px var(--mono); background: var(--paper-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; color: var(--ink); }
+
+  .code { position: relative; margin: 12px 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--deep); }
+  .code .bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line); font: 12.5px var(--mono); color: var(--faint); }
+  .code pre { margin: 0; padding: 14px; overflow-x: auto; font: 13.5px/1.6 var(--mono); color: var(--ink); }
+  .code .c { color: var(--faint); }
+  .copy { border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; padding: 3px 9px; border-radius: 6px; font: 12px var(--mono); }
+  .copy:hover { color: var(--signal); border-color: var(--signal); }
+  .copy.done { color: var(--verified); border-color: var(--verified); }
+
+  .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0; margin: 14px 0 18px; border-top: 1px solid var(--line-strong); }
+  .facts dt, .facts dd { margin: 0; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); }
+  .facts dt { color: var(--muted); font-size: 15px; }
+  .facts dd { font: 14px var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+  .note { border-left: 2px solid var(--signal); padding: 4px 0 4px 14px; margin: 14px 0; }
+  .note p { margin: 0; }
+  .note.ok { border-color: var(--verified); }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .pair .code { margin: 8px 0; }
+
+  @media (max-width: 900px) {
+    .layout { display: block; }
+    .toc { position: sticky; top: 64px; z-index: 4; background: var(--bg); padding: 8px 0; margin: 0 -22px; max-height: none; display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+    .toc::-webkit-scrollbar { display: none; }
+    .toc p { display: none; }
+    .toc a { flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 14px; }
+    .toc a:first-of-type { margin-left: 22px; }
+    .toc a.on { border: 1px solid var(--signal); padding: 5px 12px; }
+    html { scroll-padding-top: 124px; }
+    header nav .hide-s { display: none; }
+    header .wrap { gap: 8px; }
+    .mark small { display: none; }
+    .btn.primary { padding: 7px 12px; }
+  }
+  @media (max-width: 360px) { .lang button { padding: 6px 8px; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="reel" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10.5" stroke-width="1.5"/><circle cx="12" cy="12" r="3" stroke-width="1.5"/><circle cx="12" cy="5.5" r="1.6" stroke-width="1.2"/><circle cx="17.6" cy="15.2" r="1.6" stroke-width="1.2"/><circle cx="6.4" cy="15.2" r="1.6" stroke-width="1.2"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4" stroke-linecap="round"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
+  <symbol id="i-agent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M2 13v2M22 13v2"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.5 0-2.5.8-2.5 2s1 1.6 2.5 2 2.5.9 2.5 2-1 2-2.5 2c-1.1 0-2-.4-2.5-1.2M12 6.5V8M12 16v1.5"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h14M13 7l5 5-5 5"/><path d="M20 5v14"/></symbol>
+</svg>
+<header>
+  <div class="wrap">
+    <a class="mark" href="/"><svg><use href="#reel"/></svg>spool <small>docs</small></a>
+    <div class="sp"></div>
+    <nav>
+      <div class="lang" role="group" aria-label="Language"><button data-lang="en" aria-pressed="true">EN</button><button data-lang="zh" aria-pressed="false">中文</button></div>
+      <a class="btn hide-s" href="/verify"><span class="en">Proof on X Layer</span><span class="zh">X Layer 上的证明</span></a>
+      <a class="btn primary" href="/console?trial=1"><span class="en">Get a test key</span><span class="zh">领取测试密钥</span></a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap layout">
+  <nav class="toc" id="toc" aria-label="On this page">
+    <p class="en">Start</p><p class="zh">开始</p>
+    <a href="#keys"><span class="en">Keys and settings</span><span class="zh">密钥和设置</span></a>
+    <p class="en">Tools</p><p class="zh">工具</p>
+    <a href="#aws">AWS CLI</a>
+    <a href="#rclone">rclone</a>
+    <a href="#restic">restic</a>
+    <a href="#python">Python (boto3)</a>
+    <a href="#js">JavaScript</a>
+    <p class="en">AI agents</p><p class="zh">AI 智能体</p>
+    <a href="#mcp">MCP</a>
+    <a href="#x402">x402</a>
+    <p class="en">More</p><p class="zh">更多</p>
+    <a href="#migrate"><span class="en">From the TapeRelay SDK</span><span class="zh">从 TapeRelay SDK 迁移</span></a>
+    <a href="#limits"><span class="en">Good to know</span><span class="zh">注意事项</span></a>
+  </nav>
+
+  <main>
+    <h1><span class="en">Use TapeRelay from the tools you already have</span><span class="zh">用你已有的工具使用 TapeRelay</span></h1>
+    <p class="lede en">Spool speaks the S3 API. Point any S3 tool at it, and your files are stored on TapeRelay servers registered on X Layer. Each section below is copy and paste.</p>
+    <p class="lede zh">Spool 说的是 S3 API。把任何 S3 工具指向它，你的文件就会存到在 X Layer 上登记的 TapeRelay 服务器。下面每一节都可以直接复制粘贴。</p>
+
+    <section id="keys">
+      <h2><span class="tool"><svg><use href="#i-key"/></svg></span><span class="en">Keys and settings</span><span class="zh">密钥和设置</span></h2>
+      <p class="en">Click <a href="/console?trial=1">Get a test key</a> for your own keys and a private bucket (100 MiB, 7 days). It needs no wallet. To keep files for longer, <a href="https://github.com/miracle352/spool#on-x-layer-mainnet">run Spool on your own circuit</a>.</p>
+      <p class="zh">点击<a href="/console?trial=1">领取测试密钥</a>，就能拿到你自己的密钥和一个私有桶（100 MiB，7 天），不需要钱包。想长期保存文件，可以<a href="https://github.com/miracle352/spool#on-x-layer-mainnet">在你自己的电路上运行 Spool</a>。</p>
+      <dl class="facts">
+        <dt class="en">Endpoint</dt><dt class="zh">地址</dt><dd data-ep>https://spoolhq.xyz</dd>
+        <dt class="en">Region</dt><dt class="zh">区域</dt><dd>us-east-1</dd>
+        <dt class="en">Addressing</dt><dt class="zh">寻址方式</dt><dd><span class="en">path style</span><span class="zh">路径方式（path style）</span></dd>
+        <dt class="en">Checksums</dt><dt class="zh">校验</dt><dd>when_required</dd>
+      </dl>
+      <div class="note">
+        <p class="en">Set checksums to <code>when_required</code> when you upload from a cloud server. Newer AWS SDKs use an upload style that the hosted gateway's network refuses from datacenters. From a laptop it works either way, and Spool accepts both.</p>
+        <p class="zh">从云服务器上传时，请把校验设为 <code>when_required</code>。较新的 AWS SDK 默认的一种上传方式，会被托管网关所在的网络拒绝（仅限数据中心 IP）。在自己的电脑上两种都可以，Spool 本身两种都支持。</p>
+      </div>
+      <p class="en">Your secret key is shown once. Keep it out of code you share: every snippet below reads it from the environment.</p>
+      <p class="zh">密钥只显示一次。不要把它写进要分享的代码里：下面的每段示例都从环境变量读取。</p>
+    </section>
+
+    <section id="aws">
+      <h2><span class="tool"><svg><use href="#i-term"/></svg></span>AWS CLI</h2>
+      <p class="en">Works with the AWS CLI v1 and v2. Sync is incremental: run it again and only changed files move.</p>
+      <p class="zh">支持 AWS CLI v1 和 v2。同步是增量的：再运行一次，只会传改过的文件。</p>
+      <div class="code"><div class="bar">bash · macOS / Linux<button class="copy">Copy</button></div><pre>export AWS_ACCESS_KEY_ID=&lt;access key&gt;
+export AWS_SECRET_ACCESS_KEY=&lt;secret key&gt;
+export AWS_ENDPOINT_URL={EP}
+export AWS_DEFAULT_REGION=us-east-1
+export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+
+aws s3 mb s3://photos
+aws s3 sync ./Pictures s3://photos
+aws s3 ls s3://photos --recursive
+aws s3 presign s3://photos/beach.jpg --expires-in 3600</pre></div>
+      <div class="code"><div class="bar">PowerShell · Windows<button class="copy">Copy</button></div><pre>$env:AWS_ACCESS_KEY_ID="&lt;access key&gt;"
+$env:AWS_SECRET_ACCESS_KEY="&lt;secret key&gt;"
+$env:AWS_ENDPOINT_URL="{EP}"
+$env:AWS_DEFAULT_REGION="us-east-1"
+$env:AWS_REQUEST_CHECKSUM_CALCULATION="when_required"
+
+aws s3 sync .\Pictures s3://photos</pre></div>
+      <p class="en">AWS CLI v1 ignores <code>AWS_ENDPOINT_URL</code>; add <code>--endpoint-url {EP}</code> to each command instead.</p>
+      <p class="zh">AWS CLI v1 不读取 <code>AWS_ENDPOINT_URL</code>，请在每条命令后加上 <code>--endpoint-url {EP}</code>。</p>
+    </section>
+
+    <section id="rclone">
+      <h2><span class="tool"><svg><use href="#i-sync"/></svg></span>rclone</h2>
+      <p class="en">Add a remote to <code>rclone.conf</code> (run <code>rclone config file</code> to find it), then use it like any other.</p>
+      <p class="zh">在 <code>rclone.conf</code> 里加一个远端（运行 <code>rclone config file</code> 查看它的位置），然后像其他远端一样使用。</p>
+      <div class="code"><div class="bar">rclone.conf<button class="copy">Copy</button></div><pre>[spool]
+type = s3
+provider = Other
+access_key_id = &lt;access key&gt;
+secret_access_key = &lt;secret key&gt;
+endpoint = {EP}
+region = us-east-1
+force_path_style = true</pre></div>
+      <div class="code"><div class="bar">bash<button class="copy">Copy</button></div><pre>rclone mkdir spool:photos
+rclone sync ./Pictures spool:photos --progress
+rclone check ./Pictures spool:photos   <span class="c"># compare every file</span>
+rclone mount spool:photos ~/spool      <span class="c"># browse it like a folder</span></pre></div>
+    </section>
+
+    <section id="restic">
+      <h2><span class="tool"><svg><use href="#i-shield"/></svg></span>restic</h2>
+      <p class="en">restic encrypts backups on your computer before they leave it, so they stay private even in a public bucket. Keep the restic password safe: without it the backup can't be read.</p>
+      <p class="zh">restic 会在你的电脑上先加密备份再上传，所以即使放在公开桶里也是私密的。请保管好 restic 密码：没有它，备份无法读取。</p>
+      <div class="code"><div class="bar">bash<button class="copy">Copy</button></div><pre>export AWS_ACCESS_KEY_ID=&lt;access key&gt;
+export AWS_SECRET_ACCESS_KEY=&lt;secret key&gt;
+export RESTIC_REPOSITORY=s3:{EP}/backups/restic
+export RESTIC_PASSWORD=&lt;a long password&gt;
+
+restic init
+restic backup ~/Documents
+restic snapshots
+restic restore latest --target ./restored</pre></div>
+    </section>
+
+    <section id="python">
+      <h2><span class="tool"><svg><use href="#i-code"/></svg></span>Python (boto3)</h2>
+      <div class="code"><div class="bar">python<button class="copy">Copy</button></div><pre>import os, boto3
+from botocore.config import Config
+
+s3 = boto3.client(
+    "s3",
+    endpoint_url="{EP}",
+    region_name="us-east-1",
+    aws_access_key_id=os.environ["SPOOL_ACCESS_KEY"],
+    aws_secret_access_key=os.environ["SPOOL_SECRET_KEY"],
+    config=Config(s3={"addressing_style": "path"}, request_checksum_calculation="when_required"),
+)
+
+s3.upload_file("report.pdf", "docs", "2026/report.pdf")      <span class="c"># big files go up in parts</span>
+for obj in s3.list_objects_v2(Bucket="docs").get("Contents", []):
+    print(obj["Key"], obj["Size"])
+url = s3.generate_presigned_url("get_object", Params={"Bucket": "docs", "Key": "2026/report.pdf"}, ExpiresIn=3600)</pre></div>
+    </section>
+
+    <section id="js">
+      <h2><span class="tool"><svg><use href="#i-code"/></svg></span>JavaScript (AWS SDK v3)</h2>
+      <div class="code"><div class="bar">npm install @aws-sdk/client-s3 @aws-sdk/s3-request-presigner<button class="copy">Copy</button></div><pre>import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+const s3 = new S3Client({
+  endpoint: "{EP}",
+  region: "us-east-1",
+  forcePathStyle: true,
+  requestChecksumCalculation: "WHEN_REQUIRED",
+  credentials: { accessKeyId: process.env.SPOOL_ACCESS_KEY, secretAccessKey: process.env.SPOOL_SECRET_KEY },
+});
+
+await s3.send(new PutObjectCommand({ Bucket: "docs", Key: "hello.txt", Body: "hello from X Layer" }));
+const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket: "docs", Key: "hello.txt" }), { expiresIn: 3600 });</pre></div>
+      <p class="en">Uploading from a browser page? Spool answers CORS requests, so the same code runs in the browser with a presigned upload link made on your server.</p>
+      <p class="zh">要在网页里上传？Spool 支持 CORS，同样的代码可以在浏览器里运行，配合你服务器生成的预签名上传链接。</p>
+    </section>
+
+    <section id="mcp">
+      <h2><span class="tool"><svg><use href="#i-agent"/></svg></span><span class="en">MCP for AI agents</span><span class="zh">给 AI 智能体用的 MCP</span></h2>
+      <p class="en">Give Claude, Cursor or any MCP client a place to keep files. Add this to the client's MCP settings:</p>
+      <p class="zh">让 Claude、Cursor 或任何 MCP 客户端有地方存文件。把下面这段加到客户端的 MCP 设置里：</p>
+      <div class="code"><div class="bar">mcp.json<button class="copy">Copy</button></div><pre>{ "mcpServers": { "spool": {
+  "command": "npx",
+  "args": ["-y", "github:miracle352/spool", "mcp"],
+  "env": {
+    "SPOOL_ENDPOINT": "{EP}",
+    "SPOOL_ACCESS_KEY": "&lt;access key&gt;",
+    "SPOOL_SECRET_KEY": "&lt;secret key&gt;"
+  }
+} } }</pre></div>
+      <p class="en">The agent gets these tools: <code>list_buckets</code>, <code>list_files</code>, <code>read_file</code>, <code>save_file</code>, <code>delete_file</code>, <code>share_link</code> and <code>storage_status</code>. A test key keeps the agent inside its own bucket.</p>
+      <p class="zh">智能体会得到这些工具：<code>list_buckets</code>、<code>list_files</code>、<code>read_file</code>、<code>save_file</code>、<code>delete_file</code>、<code>share_link</code> 和 <code>storage_status</code>。用测试密钥时，智能体只能访问它自己的桶。</p>
+    </section>
+
+    <section id="x402">
+      <h2><span class="tool"><svg><use href="#i-coin"/></svg></span><span class="en">x402: agents pay per upload</span><span class="zh">x402：智能体按次付费上传</span></h2>
+      <p class="en">An agent with no keys can store a file in the <code>agents</code> bucket by paying in USD₮0 on X Layer. The flow:</p>
+      <p class="zh">没有密钥的智能体，可以用 X Layer 上的 USD₮0 付款，把文件存进 <code>agents</code> 桶。流程如下：</p>
+      <ul class="en">
+        <li><code>PUT /agents/&lt;name&gt;</code> without keys gets <code>402 Payment Required</code> with a price (0.01 USD₮0 per MiB, at least 0.001).</li>
+        <li>The agent signs a USD₮0 transfer (EIP-3009) for that amount and sends the same request again with an <code>X-PAYMENT</code> header.</li>
+        <li>Spool checks the signature, amount, payee, time window, that the nonce is unused and that the payer has the funds, all on X Layer, and then stores the file.</li>
+      </ul>
+      <ul class="zh">
+        <li>不带密钥的 <code>PUT /agents/&lt;名称&gt;</code> 会收到 <code>402 Payment Required</code> 和报价（每 MiB 0.01 USD₮0，最少 0.001）。</li>
+        <li>智能体签一笔该金额的 USD₮0 转账（EIP-3009），带上 <code>X-PAYMENT</code> 头重发同一个请求。</li>
+        <li>Spool 在 X Layer 上核对签名、金额、收款方、有效期、nonce 未被使用，以及付款方余额，然后存下文件。</li>
+      </ul>
+      <div class="code"><div class="bar">bash<button class="copy">Copy</button></div><pre>git clone https://github.com/miracle352/spool && cd spool && npm install
+AGENT_PRIVATE_KEY=0x... node examples/x402-agent.mjs {EP} ./poster.png</pre></div>
+      <div class="note">
+        <p class="en">Today the signed transfer is kept as a receipt and not yet collected on chain, so no money moves. Collecting it is the next step.</p>
+        <p class="zh">目前签好的转账只作为收据保存，还没有在链上收款，所以不会有资金转移。下一步就是收款。</p>
+      </div>
+    </section>
+
+    <section id="migrate">
+      <h2><span class="tool"><svg><use href="#i-move"/></svg></span><span class="en">Coming from the TapeRelay SDK</span><span class="zh">从 TapeRelay SDK 迁移</span></h2>
+      <p class="en">With <code>@tapestore/client</code> your app keeps every manifest hash, and deleting safely means listing every other file that might share content in <code>keep</code>. Get that wrong and other files quietly stop being stored. With Spool you use names, and Spool does that bookkeeping for you.</p>
+      <p class="zh">用 <code>@tapestore/client</code> 时，你的应用要自己保存每个 manifest 哈希；想安全删除，还得把可能共享内容的其他文件都列进 <code>keep</code>。漏一个，别的文件就会悄悄不再被保存。用 Spool，你只用文件名，这些账由 Spool 替你记。</p>
+      <div class="pair">
+        <div class="code"><div class="bar"><span><span class="en">Before: TapeStore</span><span class="zh">之前：TapeStore</span></span><button class="copy">Copy</button></div><pre>const f = await store.upload(bytes, { name: "a.pdf" });
+await f.settled;
+db.save("a.pdf", f.manifest);     <span class="c">// you keep this</span>
+
+const m = db.get("a.pdf");
+const data = await store.read(m);
+
+await store.remove(m, {
+  keep: everyOtherManifest(),     <span class="c">// miss one: data loss</span>
+});</pre></div>
+        <div class="code"><div class="bar"><span><span class="en">After: Spool</span><span class="zh">之后：Spool</span></span><button class="copy">Copy</button></div><pre>await s3.send(new PutObjectCommand({
+  Bucket: "app", Key: "a.pdf", Body: bytes }));
+
+const r = await s3.send(new GetObjectCommand({
+  Bucket: "app", Key: "a.pdf" }));
+const data = await r.Body.transformToByteArray();
+
+await s3.send(new DeleteObjectCommand({
+  Bucket: "app", Key: "a.pdf" }));  <span class="c">// safe</span></pre></div>
+      </div>
+      <p class="en">Your files stay TapeRelay files on your circuit. Private buckets are encrypted before upload; public buckets are stored as they are, so <a href="/console?demo=1">share links</a> open in TapeRelay's own player.</p>
+      <p class="zh">你的文件仍然是你电路上的 TapeRelay 文件。私有桶在上传前加密；公开桶原样保存，所以<a href="/console?demo=1">分享链接</a>可以在 TapeRelay 自己的播放器里打开。</p>
+    </section>
+
+    <section id="limits">
+      <h2><span class="tool"><svg><use href="#i-shield"/></svg></span><span class="en">Good to know</span><span class="zh">注意事项</span></h2>
+      <ul class="en">
+        <li>On the hosted gateway at spoolhq.xyz, the Spool team runs the gateway and could read private buckets. For files only you can read, run Spool yourself or encrypt first (restic does).</li>
+        <li>Deleting a file stops Spool keeping it, but TapeRelay servers can still hold the data until their retention period ends (at least 30 days).</li>
+        <li>A share link can't be taken back: anyone with it can open the file.</li>
+        <li>Test keys and their files are removed after 7 days.</li>
+      </ul>
+      <ul class="zh">
+        <li>在 spoolhq.xyz 的托管网关上，网关由 Spool 团队运行，能读取私有桶。如果文件只能你自己看，请自己运行 Spool，或者先加密（restic 会这样做）。</li>
+        <li>删除文件后 Spool 不再保存它，但 TapeRelay 服务器在保留期结束前（至少 30 天）仍可能留着这些数据。</li>
+        <li>分享链接无法收回：拿到链接的人都能打开文件。</li>
+        <li>测试密钥和其中的文件会在 7 天后删除。</li>
+      </ul>
+      <p class="en">Full details: <a href="https://github.com/miracle352/spool/blob/main/SECURITY.md">security and who can see what</a>. Everything Spool claims about X Layer is checked live on the <a href="/verify">Verify page</a>.</p>
+      <p class="zh">详细说明：<a href="https://github.com/miracle352/spool/blob/main/SECURITY.md">安全说明，以及谁能看到什么</a>。Spool 关于 X Layer 的每一项说法，都可以在<a href="/verify">验证页面</a>上实时核对。</p>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  // Show the endpoint this page was opened from, so a self-hosted gateway's docs are right for it.
+  const ep = location.protocol === 'file:' ? 'https://spoolhq.xyz' : location.origin;
+  document.querySelectorAll('pre, p, li, [data-ep]').forEach((el) => {
+    if (el.innerHTML.includes('{EP}')) el.innerHTML = el.innerHTML.replaceAll('{EP}', ep);
+    if (el.hasAttribute('data-ep')) el.textContent = ep;
+  });
+
+  const setLang = (l) => {
+    root.dataset.lang = l; root.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('.lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === l)));
+    document.querySelectorAll('.copy:not(.done)').forEach((b) => (b.textContent = l === 'zh' ? '复制' : 'Copy'));
+    try { localStorage.setItem('spool-lang', l); } catch {}
+  };
+  let saved = 'en';
+  try { saved = localStorage.getItem('spool-lang') || (/^zh/i.test(navigator.language) ? 'zh' : 'en'); } catch {}
+  setLang(saved === 'zh' ? 'zh' : 'en');
+  document.querySelectorAll('.lang button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
+
+  document.querySelectorAll('.copy').forEach((btn) => btn.addEventListener('click', async () => {
+    const pre = btn.closest('.code').querySelector('pre').cloneNode(true);
+    pre.querySelectorAll('.c').forEach((c) => c.remove());
+    const text = pre.textContent.replace(/[ \t]+$/gm, '');
+    try { await navigator.clipboard.writeText(text); } catch { return; }
+    const zh = root.dataset.lang === 'zh';
+    btn.textContent = zh ? '已复制' : 'Copied'; btn.classList.add('done');
+    setTimeout(() => { btn.textContent = zh ? '复制' : 'Copy'; btn.classList.remove('done'); }, 1600);
+  }));
+
+  // Highlight the section you're reading in the side list.
+  const links = [...document.querySelectorAll('#toc a')];
+  const byId = new Map(links.map((a) => [a.getAttribute('href').slice(1), a]));
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) {
+      links.forEach((a) => a.classList.remove('on'));
+      const a = byId.get(e.target.id); a?.classList.add('on');
+      if (a && innerWidth <= 900) a.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
+  }, { rootMargin: '-30% 0px -60% 0px' });
+  document.querySelectorAll('main section').forEach((s) => io.observe(s));
+})();
+</script>
+</body>
+</html>
