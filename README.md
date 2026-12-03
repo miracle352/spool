@@ -40,6 +40,18 @@ Spool gives TapeRelay that front door, and fixes the sharp edges an S3 user woul
 | TapeRelay has no testnet | Spend real OKB to try anything | `spool dev` runs local TapeRelay-compatible nodes, so the official client libraries work end to end for free |
 | An S3 link is only a download, and TapeRelay's player needs its own encrypted-file format | Build a viewer, or send a raw download link | One click in the console stores a copy in TapeRelay's encrypted-file format and gives a link that opens in TapeRelay's official player (`www.taperelay.com/f/…`). The file key sits after the `#`, so no server ever sees it. The copy is reference-counted and checked by the keeper like any other piece ([round-trip test](test/share-roundtrip.mjs)) |
 
+## What Spool uses from TapeOut and X Layer
+
+| | Used? | What for |
+|---|---|---|
+| TapeRelay | Yes | Every file lives on TapeRelay servers, claimed by circuit 1421.2.265 on X Layer |
+| TapeOut circuits | Yes | The upload rule is a 19-gate circuit taped out on X Layer (circuit #6 on processor `0xda659f36172e644424d4c009bdcec23818f0a2f9`). The gateway checks all 256 of its answers before it trusts it |
+| TapeKit | Yes | Reads the circuit's records and server list from X Layer for the [Verify page](https://spoolhq.xyz/verify), and works out what to write when publishing to DeWEB |
+| DeWEB | Yes | The console is published on DeWEB at [1421-2-265.tapekit.org](https://1421-2-265.tapekit.org/), and any bucket can be published as a website from the console |
+| TapeSend | No | Spool sends no messages. Share links open in TapeRelay's own player instead |
+| TapeCode | No | The upload rule is taped out from Spool's console with the circuit holder's wallet |
+| FabX | No | Spool doesn't take part in circuit design challenges or mining |
+
 ## Try it in one click
 
 Open [spoolhq.xyz](https://spoolhq.xyz) and click **Get a free test key**. You get your own S3 keys and a private
