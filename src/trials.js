@@ -31,6 +31,15 @@ export class Trials {
   active() { const now = Date.now(); return [...this.catalog.trials.values()].filter((t) => t.expires > now); }
   used(t) { return this.catalog.bucketBytes(t.bucket); }
 
+  // Bytes of uploads that passed the quota check and are still streaming in. Clients send parts in parallel, and a part
+  // only shows in bucketBytes once it has arrived, so without this ten parallel parts each saw the old total.
+  reserve(bucket, bytes) {
+    this.inflight ??= new Map();
+    this.inflight.set(bucket, (this.inflight.get(bucket) || 0) + bytes);
+    let done = false;
+    return () => { if (done) return; done = true; this.inflight.set(bucket, Math.max(0, (this.inflight.get(bucket) || 0) - bytes)); };
+  }
+
   /** Make a new test key, or throw { status, message } when limits are reached. */
   create(ip) {
     const now = Date.now();
@@ -77,8 +86,12 @@ export class Trials {
         incoming = this.catalog.bucket(parts[0])?.objects.get(parts.slice(1).join('/'))?.size ?? 0;
       }
       const sizeOk = Number.isFinite(incoming) && incoming >= 0 && incoming <= t.quota;
-      const replaced = query.has('uploadId') ? 0 : this.catalog.bucket(bucket)?.objects.get(key)?.size || 0;
-      return { lengthKnown: Number.isFinite(incoming), keyActive: t.expires > Date.now(), sizeOk, fitsQuota: sizeOk && this.used(t) - replaced + incoming <= t.quota, ownBucket: bucket === t.bucket, quota: t.quota };
+      // An object being overwritten, or a part being sent again, is replaced, so its old size doesn't count twice.
+      const replaced = query.has('uploadId')
+        ? this.catalog.uploads?.get(query.get('uploadId'))?.parts.get(Number(query.get('partNumber')))?.size || 0
+        : this.catalog.bucket(bucket)?.objects.get(key)?.size || 0;
+      const inflight = this.inflight?.get(t.bucket) || 0;
+      return { lengthKnown: Number.isFinite(incoming), incoming, keyActive: t.expires > Date.now(), sizeOk, fitsQuota: sizeOk && this.used(t) + inflight - replaced + incoming <= t.quota, ownBucket: bucket === t.bucket, quota: t.quota };
     }
     return null;
   }

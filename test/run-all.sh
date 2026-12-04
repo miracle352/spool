@@ -20,6 +20,7 @@ for i in $(seq 1 60); do curl -sf "http://localhost:$PORT/_spool/health" >/dev/n
 read -r AK SK _ < <(node src/cli.js keys --data "$DATA" | grep -v '(read-only' | head -1)
 
 run "S3 compatibility with boto3" python3 test/compat_boto3.py "http://localhost:$PORT" "$AK" "$SK"
+run "signatures through proxies (rclone, aws s3 rm)" node test/sigv4-proxy.mjs
 run "spool backup: encrypted, incremental, restore" node test/backup.mjs "http://localhost:$PORT" "$AK" "$SK" "$DATA"
 run "free test keys, quotas and demo-key privacy" python3 test/trials.py "http://localhost:$PORT" "$AK" "$SK"
 

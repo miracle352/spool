@@ -64,6 +64,8 @@ function canonicalHeaders(headers, signed) {
   return signed.map((name) => {
     let v = headers[name];
     if (Array.isArray(v)) v = v.join(',');
+    // A signed Content-Length: 0 on a request with no body (the AWS CLI's DELETE) can be dropped by proxies on the way.
+    if (v === undefined && name === 'content-length' && headers['transfer-encoding'] === undefined) v = '0';
     if (v === undefined) throw new AuthError('SignatureDoesNotMatch', `Signed header ${name} is missing`);
     return `${name}:${String(v).trim().replace(/\s+/g, ' ')}\n`;
   }).join('');

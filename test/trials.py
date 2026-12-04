@@ -77,6 +77,24 @@ check("can't copy out of another bucket", denied(lambda: s3.copy_object(Bucket=t
 check("can't delete in another bucket", denied(lambda: s3.delete_object(Bucket="owner-private", Key="secret.txt")))
 check("owner file still intact", owner.get_object(Bucket="owner-private", Key="secret.txt")["Body"].read() == b"owner only")
 check("quota stops a too-big upload", denied(lambda: s3.put_object(Bucket=t["bucket"], Key="big.bin", Body=b"x" * (t["quota"] + 1))))
+# Multipart parts count as they arrive, so one big upload can't land past the quota (found by a tester: 110 of 100 MiB).
+mp = s3.create_multipart_upload(Bucket=t["bucket"], Key="multi.bin")
+part = b"y" * (t["quota"] // 2 + 1024)
+s3.upload_part(Bucket=t["bucket"], Key="multi.bin", UploadId=mp["UploadId"], PartNumber=1, Body=part)
+check("multipart parts count toward the quota", denied(lambda: s3.upload_part(Bucket=t["bucket"], Key="multi.bin", UploadId=mp["UploadId"], PartNumber=2, Body=part)))
+check("re-sending the same part number is still allowed", _ok(lambda: s3.upload_part(Bucket=t["bucket"], Key="multi.bin", UploadId=mp["UploadId"], PartNumber=1, Body=part)))
+s3.abort_multipart_upload(Bucket=t["bucket"], Key="multi.bin", UploadId=mp["UploadId"])
+# Parallel parts: each must count against the others still streaming in.
+import threading
+mp = s3.create_multipart_upload(Bucket=t["bucket"], Key="par.bin")
+piece = b"z" * (t["quota"] // 4)
+results = []
+def send(n):
+    results.append(_ok(lambda: s3.upload_part(Bucket=t["bucket"], Key="par.bin", UploadId=mp["UploadId"], PartNumber=n, Body=piece)))
+threads = [threading.Thread(target=send, args=(n,)) for n in range(1, 9)]
+[th.start() for th in threads]; [th.join() for th in threads]
+check(f"parallel parts stop at the quota ({sum(results)} of 8 accepted)", 1 <= sum(results) <= 4)
+s3.abort_multipart_upload(Bucket=t["bucket"], Key="par.bin", UploadId=mp["UploadId"])
 long_link = s3.generate_presigned_url("get_object", Params={"Bucket": t["bucket"], "Key": "hello.txt"}, ExpiresIn=3 * 86400)
 try:
     urllib.request.urlopen(long_link)

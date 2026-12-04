@@ -161,7 +161,7 @@ export class Spool {
     const qi = url.indexOf('?');
     const rawPath = qi < 0 ? url : url.slice(0, qi);
     const rawQuery = qi < 0 ? '' : url.slice(qi + 1);
-    let bucket = '', key = '';
+    let bucket = '', key = '', release = null;
     try {
       if (req.method === 'OPTIONS') return this.preflight(req, res);
       if (this.redirectToPublicHost(req, res, rawPath, rawQuery)) return;
@@ -212,11 +212,14 @@ export class Spool {
           paused: this.uploadsPaused,
         }, facts);
         this.receiptHeaders(res, d.entry);
+        // Hold the test key's quota for this upload until it finishes (parallel parts would each see the old total).
+        if (trial && facts?.incoming > 0) release = this.trials.reserve(trial.bucket, facts.incoming);
       }
       await this.dispatch(req, res, { bucket, key, query, auth });
     } catch (e) {
       this.sendError(res, e, bucket, key, requestId, req);
     } finally {
+      release?.();
       this.log(`${req.method} ${rawPath}${rawQuery ? '?' + rawQuery.split('&').filter((p) => !p.startsWith('X-Amz-')).join('&') : ''} -> ${res.statusCode} ${Date.now() - t0}ms`);
     }
   }
