@@ -41,7 +41,13 @@ export class DevNode {
     return this;
   }
 
-  async persist() {
+  // One save at a time: overlapping saves shared one .tmp file and the second rename failed.
+  persist() {
+    this.saving = (this.saving || Promise.resolve()).then(() => this.save(), () => this.save());
+    return this.saving;
+  }
+
+  async save() {
     const s = {
       claims: Object.fromEntries([...this.claims].map(([a, m]) => [a, Object.fromEntries(m)])),
       released: Object.fromEntries([...this.released].map(([a, m]) => [a, Object.fromEntries(m)])),

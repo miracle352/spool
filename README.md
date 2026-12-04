@@ -24,7 +24,7 @@ Everything below is live on X Layer mainnet and can be checked without trusting 
 | **User value and commercial potential** | Every app that already saves files to Amazon S3 can store them on TapeRelay by changing one URL: the AWS CLI, rclone, restic, Cyberduck, the AWS SDKs. Storj and Filebase built businesses on this same S3 layer. Revenue: hosted accounts billed per GB-month in USDT, and AI agents paying per upload | [Who it's for](#who-its-for) · [the first real agent payment](https://www.oklink.com/xlayer/tx/0x1f836196e539d9ace74cffc91021747a873d2af75aeab4d54b76273a43135c60) |
 | **Innovation** | The only S3 front door for TapeRelay. Fixes TapeRelay's shared-piece delete bug. Who may upload is decided by a rule taped out as a circuit on X Layer, and every decision Spool makes can be replayed against it in your browser. Agents with no account pay a tenth of a cent with x402, collected on X Layer before the file is stored | [The delete bug, reproduced](test/footgun-dedup-delete.mjs) · [Check every decision](https://spoolhq.xyz/verify) |
 | **Ecosystem integration** | TapeRelay for every file, a TapeOut circuit for the upload rule, TapeKit to read the circuit's records, DeWEB for the console itself, USD₮0 on X Layer for payments | [What Spool uses](#what-spool-uses-from-tapeout-and-x-layer) · [the console on DeWEB](https://1421-2-265.tapekit.org/) |
-| **Product readiness and UX** | Live at spoolhq.xyz: one-click test keys, a console in English and Chinese that works on phones, setup guides for each tool, share links that open in TapeRelay's own player. 20/20 checks with the real AWS SDK, all tests run on every push, and a live stress test (100 MB upload, 200-file sync, rclone, restic) | [Docs](https://spoolhq.xyz/docs) · [Tested](#tested) |
+| **Product readiness and UX** | Live at spoolhq.xyz: one-click test keys, one-command encrypted backups, a console in English and Chinese that works on phones, setup guides for each tool, share links that open in TapeRelay's own player. 20/20 checks with the real AWS SDK, all tests run on every push, and a live stress test (100 MB upload, 200-file sync, rclone, restic) | [Docs](https://spoolhq.xyz/docs) · [Tested](#tested) |
 
 **A question we expect: why is the upload rule enforced by the gateway, not a contract?** Files go to TapeRelay's
 servers, not to a contract, so no contract can stop an upload, and a transaction per upload would cost gas on every
@@ -61,13 +61,25 @@ already have the tools, the SDKs and the habits.
 Spool is that front door for TapeRelay, for:
 
 - **Developers with apps that already use S3**, who can move files to X Layer by changing one setting.
-- **People backing up**, with rclone, restic or the AWS CLI they already know.
+- **People backing up**, with one command (`spool backup`, below), or with rclone, restic or the AWS CLI they already know.
 - **AI agents**, which get a place to keep files through MCP, and can pay per upload with x402.
 - **TapeRelay apps**, which can stop keeping manifest hashes and stop risking the delete bug below.
 
 **How it makes money:** Spool is MIT-licensed and free to run on your own circuit. The hosted gateway at spoolhq.xyz
-is the business: paid accounts billed per GB-month in USDT on X Layer, and agents paying per upload with x402.
-Today it offers free test keys while the paid side is built (see [what's next](#available-today-and-whats-next)).
+is the business:
+
+| | Price | |
+|---|---|---|
+| Self-host | $0 | MIT, your own circuit and keys |
+| Hosted, 3 copies | **$0.06 per GB-month** in USDT on X Layer | first 5 GB free, no download fees |
+| Hosted, 1 copy | $0.02 per GB-month | for data you also keep elsewhere |
+| Agents (x402) | 0.01 USD₮0 per MiB, minimum 0.001 | no account, paid per upload |
+
+Where the price comes from: each TapeRelay server sells 5 GiB for 90 days for 0.005 BEM (its `/v1/info` says so), so
+three copies cost 0.001 BEM per GiB-month, about $0.02–0.05 at recent BEM prices. The rest pays for the gateway, the
+keeper and support. For comparison, AWS S3 Standard is about $0.023 per GB-month for one region and charges for
+downloads. If BEM moves a lot, the price follows, with 30 days' notice. Today the gateway gives free test keys while
+paid accounts are built (see [what's next](#available-today-and-whats-next)).
 
 ## What Spool handles for you
 
@@ -124,6 +136,21 @@ every byte. Gas only: publishing the console costs well under 0.001 OKB.
 | TapeSend | No | Spool sends no messages. Share links open in TapeRelay's own player instead |
 | TapeCode | No | The upload rule is taped out from Spool's console with the circuit holder's wallet |
 | FabX | No | Spool doesn't take part in circuit design challenges or mining |
+
+## Back up a computer
+
+```bash
+npx -y github:miracle352/spool backup ~/Documents      # asks for a password, gets a free test key if you have none
+npx -y github:miracle352/spool backup restore ./restored
+npx -y github:miracle352/spool backup schedule ~/Documents
+```
+
+`spool backup` needs nothing but Node.js 22. It cuts files into 8 MiB pieces and encrypts each one on your computer
+(AES-256-GCM, key from your password with scrypt) before sending it, so the gateway and TapeRelay only hold
+ciphertext, even on a hosted gateway. Pieces are named by a keyed hash, so unchanged pieces are never sent twice and
+the names reveal nothing. Each run is a snapshot you can restore whole or in part, and every piece is checked against
+its name on the way back. `schedule` prints the cron or Task Scheduler line to run it nightly.
+Test: [test/backup.mjs](test/backup.mjs).
 
 ## For AI agents
 
@@ -233,16 +260,22 @@ pauses uploads.
   demo and one-click test keys.
 - MCP for agents, and x402 uploads paid in USD₮0, collected on X Layer before the file is stored.
 - A public, checkable log of every upload decision, with a receipt for each upload.
+- `spool backup`: encrypted, incremental backups of any folder in one command.
 
-**Next, after the hackathon:**
-- Paid hosted accounts: permanent keys and buckets, billed per GB-month in USDT on X Layer.
-- End-to-end encryption, where only you hold the key and the gateway sees ciphertext.
-- More than one gateway, and gateways run by other operators on their own circuits.
+**Next, after the hackathon.** Prize money is released against milestones, so these are the milestones we'd sign up to:
+
+| By | Milestone | Measured by |
+|---|---|---|
+| Jan 2027 | Paid hosted accounts: permanent keys and buckets, billed in USDT on X Layer at the prices above | first paying accounts, USDT received on chain |
+| Feb 2027 | 3 TapeRelay apps storing through Spool (video sites, agents, release pages) | their buckets and traffic on the public decision log |
+| Mar 2027 | `spool backup` as a desktop app for Windows and macOS, nightly by default | weekly active backups |
+| Q2 2027 | Gateways run by other operators on their own circuits, listed and checked on X Layer | independent gateways live |
+| Q2 2027 | End-to-end encrypted buckets for every S3 tool, not only `spool backup` | gateway holds no keys for those buckets |
 
 ## Limits
 
 - On a hosted gateway, the operator holds your developer key and the master key, so it can read private buckets. Run
-  Spool yourself, or encrypt before upload (restic does), to keep them private from us. Details:
+  Spool yourself, or encrypt before upload (`spool backup` and restic do), to keep them private from us. Details:
   [SECURITY.md](SECURITY.md).
 - TapeRelay is in its test period (client 0.x). Spool pins the client version and keeps all TapeRelay calls in one
   backend file.

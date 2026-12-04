@@ -125,6 +125,7 @@
   <nav class="toc" id="toc" aria-label="On this page">
     <p class="en">Start</p><p class="zh">开始</p>
     <a href="#keys"><span class="en">Keys and settings</span><span class="zh">密钥和设置</span></a>
+    <a href="#backup"><span class="en">Back up a computer</span><span class="zh">备份一台电脑</span></a>
     <p class="en">Tools</p><p class="zh">工具</p>
     <a href="#aws">AWS CLI</a>
     <a href="#rclone">rclone</a>
@@ -160,6 +161,20 @@
       </div>
       <p class="en">Your secret key is shown once. Keep it out of code you share: every snippet below reads it from the environment.</p>
       <p class="zh">密钥只显示一次。不要把它写进要分享的代码里：下面的每段示例都从环境变量读取。</p>
+    </section>
+
+    <section id="backup">
+      <h2><span class="tool"><svg><use href="#i-shield"/></svg></span><span class="en">Back up a computer, one command</span><span class="zh">一条命令备份电脑</span></h2>
+      <p class="en">Needs only Node.js 22. The first run asks for a password and, if you have no keys yet, gets a free test key by itself. Files are cut into 8 MiB pieces and encrypted on your computer before they are sent, so Spool and TapeRelay only ever hold ciphertext. Unchanged pieces are never sent twice, so daily runs are quick.</p>
+      <p class="zh">只需要 Node.js 22。第一次运行会让你设置密码；如果还没有密钥，会自动领取一个免费测试密钥。文件被切成 8 MiB 的块，在你的电脑上加密后才发送，所以 Spool 和 TapeRelay 只保存密文。没变的块不会重复上传，每天运行很快。</p>
+      <div class="code"><div class="bar">bash<button class="copy">Copy</button></div><pre>npx -y github:miracle352/spool backup ~/Documents --endpoint {EP}
+
+npx -y github:miracle352/spool backup list                  <span class="c"># every snapshot</span>
+npx -y github:miracle352/spool backup restore ./restored    <span class="c"># latest snapshot</span>
+npx -y github:miracle352/spool backup restore ./old --snapshot &lt;id&gt; --path Taxes
+npx -y github:miracle352/spool backup schedule ~/Documents  <span class="c"># run it every night</span></pre></div>
+      <p class="en">Your own keys instead of a test key: set <code>SPOOL_ACCESS_KEY</code>, <code>SPOOL_SECRET_KEY</code> and <code>SPOOL_BACKUP_BUCKET</code>. For unattended runs, set <code>SPOOL_BACKUP_PASSWORD</code>. Keep the password safe: without it nobody, including us, can read the backup. Every piece is checked against its name when it is restored.</p>
+      <p class="zh">想用自己的密钥：设置 <code>SPOOL_ACCESS_KEY</code>、<code>SPOOL_SECRET_KEY</code> 和 <code>SPOOL_BACKUP_BUCKET</code>。定时运行时设置 <code>SPOOL_BACKUP_PASSWORD</code>。请保管好密码：没有它，任何人（包括我们）都无法读取备份。恢复时每一块都会按名字校验。</p>
     </section>
 
     <section id="aws">

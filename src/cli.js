@@ -10,6 +10,12 @@ import { Checkpointer, restoreCatalog, POINTER as CATALOG_POINTER } from './chec
 import { Keeper } from './keeper.js';
 import { writeFile, stat } from 'node:fs/promises';
 
+if (process.argv[2] === 'backup') {
+  // Its own flags, so it runs before the server's option parser.
+  const { runBackupCli } = await import('./backup.js');
+  try { await runBackupCli(process.argv.slice(3)); process.exit(0); } catch (e) { console.error(`spool backup: ${e.message}`); process.exit(1); }
+}
+
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -51,7 +57,7 @@ if (cmd === 'keys') {
 }
 
 if (!['serve', 'dev', 'restore'].includes(cmd)) {
-  console.error(`unknown command: ${cmd}\nusage: spool serve | spool dev | spool keys | spool restore | spool settler-key`);
+  console.error(`unknown command: ${cmd}\nusage: spool serve | spool dev | spool keys | spool restore | spool backup | spool settler-key`);
   process.exit(1);
 }
 
