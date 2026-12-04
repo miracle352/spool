@@ -143,11 +143,16 @@ export function verifyRequest({ method, rawPath, rawQuery, headers, bucketPrefix
   const signed = (fields.SignedHeaders || '').split(';').filter(Boolean);
   if (!signed.includes('host')) throw new AuthError('AuthorizationHeaderMalformed', 'host must be signed');
   const payloadHash = headers['x-amz-content-sha256'] || 'UNSIGNED-PAYLOAD';
-  const creq = [method, canonicalUri(rawPath), canonicalQuery(pairs), canonicalHeaders(headers, signed), signed.join(';'), payloadHash].join('\n');
-  const sts = ['AWS4-HMAC-SHA256', amzDate, cred.scope, sha256hex(creq)].join('\n');
   const key = signingKey(secret, cred.date, cred.region, cred.service);
-  const expected = createHmac('sha256', key).update(sts).digest('hex');
-  if (!sameHex(expected, fields.Signature)) throw new AuthError('SignatureDoesNotMatch', 'The request signature we calculated does not match the signature you provided');
+  const sigFor = (h) => {
+    const creq = [method, canonicalUri(rawPath), canonicalQuery(pairs), canonicalHeaders(h, signed), signed.join(';'), payloadHash].join('\n');
+    return createHmac('sha256', key).update(['AWS4-HMAC-SHA256', amzDate, cred.scope, sha256hex(creq)].join('\n')).digest('hex');
+  };
+  // Some clients (the Go SDK v2 that rclone uses) sign Accept-Encoding: identity, and proxies such as Cloudflare
+  // rewrite that header on the way in. Try the value the client most likely sent; the secret still has to match.
+  const ok = sameHex(sigFor(headers), fields.Signature)
+    || (signed.includes('accept-encoding') && sameHex(sigFor({ ...headers, 'accept-encoding': 'identity' }), fields.Signature));
+  if (!ok) throw new AuthError('SignatureDoesNotMatch', 'The request signature we calculated does not match the signature you provided');
   return {
     accessKey: cred.accessKey, payloadHash, presigned: false,
     chunkContext: { key, amzDate, scope: cred.scope, seedSignature: fields.Signature },
