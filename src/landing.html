@@ -221,7 +221,8 @@
   .plan.featured { background: var(--signal); color: var(--on-signal); }
   .plan.featured p, .plan.featured li { color: #4a3414; }
   .plan h3 { margin: 0; font-size: 20px; }
-  .plan .price { font-size: 42px; font-weight: 800; letter-spacing: -0.03em; margin: 14px 0 4px; }
+  .plan .price { font-size: 42px; font-weight: 800; letter-spacing: -0.03em; margin: 14px 0 4px; white-space: nowrap; }
+  .plan .price small { font-size: 18px; font-weight: 500; letter-spacing: 0; opacity: .7; margin-left: 6px; }
   .plan p { color: var(--muted); margin: 0 0 16px; font-size: 15px; }
   .plan ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15px; }
 
@@ -452,7 +453,7 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
       <p class="sub reveal" data-i18n="price.sub">Storage underneath is TapeRelay's, paid in $BEM. Spool handles that for you.</p>
       <div class="plans reveal">
         <div class="plan"><h3 data-i18n="price.self">Self-host</h3><div class="price">$0</div><p data-i18n="price.selfp">Open source, MIT. Run it next to your app with your own circuit.</p><ul><li data-i18n="price.self1">Your keys never leave your machine</li><li data-i18n="price.self2">Local test nodes included</li></ul></div>
-        <div class="plan featured"><h3 data-i18n="price.host">Hosted</h3><div class="price" data-i18n="price.hostp">$0.06 / GB-month</div><p data-i18n="price.hostd">We run the gateway. You get an endpoint and keys, and pay monthly in USDT on X Layer. Every file on 3 servers, no fee to download.</p><ul><li data-i18n="price.host1">Copies checked and repaired for you</li><li data-i18n="price.host2">Agents pay per upload with x402</li><li data-i18n="price.host3">One copy instead of three: $0.02 / GB-month</li></ul></div>
+        <div class="plan featured"><h3 data-i18n="price.host">Hosted</h3><div class="price"><span data-i18n="price.hostp">$0.06</span><small data-i18n="price.hostu">per GB a month</small></div><p data-i18n="price.hostd">We run the gateway. You get an endpoint and keys, and pay monthly in USDT on X Layer. Every file on 3 servers, no fee to download.</p><ul><li data-i18n="price.host1">Copies checked and repaired for you</li><li data-i18n="price.host2">Agents pay per upload with x402</li><li data-i18n="price.host3">One copy instead of three: $0.02 per GB a month</li></ul></div>
         <div class="plan"><h3 data-i18n="price.free">Start free</h3><div class="price">5 GiB</div><p data-i18n="price.freep">Each TapeRelay server gives every circuit 5 GiB free during the test period.</p><ul><li data-i18n="price.free1">Enough to try every tool</li><li data-i18n="price.free2">Upgrade when you need more</li></ul></div>
       </div>
       <p class="sub reveal" style="margin-top:18px;font-size:14px" data-i18n="price.basis">Where the price comes from: each TapeRelay server sells 5 GiB for 90 days for 0.005 BEM, so three copies cost 0.001 BEM per GiB a month. Spool buys that for you and charges in USDT. If BEM moves a lot, the price follows, with 30 days' notice.</p>
@@ -515,7 +516,7 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
       'agents.mcp': '把 Spool 加到任何 MCP 客户端。智能体就能列出、读取和保存你桶里的文件。', 'agents.x402': '没有密钥时，上传会收到一个付款请求。智能体在 X Layer 上签一笔 USDT0 转账，再重试一次。',
       'price.title': '用 USDT 付款。不用信用卡，不用 AWS 账号。', 'price.sub': '底层存储来自 TapeRelay，用 $BEM 结算，这些都由 Spool 替你处理。',
       'price.self': '自己部署', 'price.selfp': '开源，MIT 许可。用你自己的电路，部署在你的应用旁边。', 'price.self1': '密钥从不离开你的机器', 'price.self2': '自带本地测试节点',
-      'price.host': '托管服务', 'price.hostp': '$0.06 / GB·月', 'price.hostd': '我们运行网关，你拿到地址和密钥，每月用 X Layer 上的 USDT 付款。每个文件存 3 台服务器，下载不收费。', 'price.host1': '副本由我们核对和修复', 'price.host2': '智能体可用 x402 按次付费', 'price.host3': '只存一份（而不是三份）：$0.02 / GB·月',
+      'price.host': '托管服务', 'price.hostp': '$0.06', 'price.hostu': '每 GB 每月', 'price.hostd': '我们运行网关，你拿到地址和密钥，每月用 X Layer 上的 USDT 付款。每个文件存 3 台服务器，下载不收费。', 'price.host1': '副本由我们核对和修复', 'price.host2': '智能体可用 x402 按次付费', 'price.host3': '只存一份（而不是三份）：每 GB 每月 $0.02',
       'price.basis': '价格来源：每台 TapeRelay 服务器以 0.005 BEM 出售 5 GiB、90 天的空间，所以三份副本每 GiB 每月成本 0.001 BEM。Spool 替你购买，并以 USDT 收费。如果 BEM 价格大幅变动，价格随之调整，提前 30 天通知。', 'price.free': '免费开始', 'price.freep': '测试期内，每台 TapeRelay 服务器给每个电路 5 GiB 免费空间。', 'price.free1': '足够试遍所有工具', 'price.free2': '需要更多时再升级',
       'start.title': '三步跑起来。', 'start.1t': '开通电路', 'start.1': '在 <a href="https://www.taperelay.com/console/">TapeRelay 控制台</a> 开通一个 X Layer 上的电路，一次性花费 0.0813 OKB。',
       'start.2t': '生成密钥', 'start.2': '生成一把开发者密钥，勾选 <code class="inline">objects</code>、<code class="inline">release</code> 和 <code class="inline">pointers</code>。', 'start.3t': '运行 Spool',

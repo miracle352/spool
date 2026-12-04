@@ -841,7 +841,7 @@
     const box = $('#preview');
     if (!info.size || info.size > 200 * 1024 * 1024) return;
     const url = await presign(state.bucket, key);
-    if (/^image\//.test(info.contentType)) box.append(el('img', { src: url, alt: key }));
+    if (/^image\/(?!tiff)/.test(info.contentType)) box.append(el('img', { src: url, alt: key }));
     else if (/^video\//.test(info.contentType)) box.append(el('video', { src: url, controls: true, preload: 'metadata' }));
     else if (/^audio\//.test(info.contentType)) box.append(el('audio', { src: url, controls: true }));
     else if (/^text\/|json|xml|javascript/.test(info.contentType) && info.size < 200000) {

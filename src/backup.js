@@ -24,6 +24,7 @@ const scrypt = (pw, salt, n) => new Promise((ok, no) => scryptCb(pw, salt, 64, {
 
 const fmt = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(2)} GB` : n >= MiB ? `${(n / MiB).toFixed(1)} MB` : `${(n / 1024).toFixed(1)} KB`);
 const say = (s) => process.stderr.write(s + '\n');
+const n = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 // ---------- settings: endpoint, keys, bucket, kept in ~/.spool-backup/config.json ----------
 
@@ -175,7 +176,7 @@ export async function backup(folder, opts = {}) {
 
   const exclude = [...DEFAULT_EXCLUDE, ...(opts.exclude || [])];
   const paths = await walk(root, exclude);
-  say(`Backing up ${paths.length} files from ${root} to ${s.bucket}/${s.prefix} on ${s.endpoint}`);
+  say(`Backing up ${n(paths.length, 'file')} from ${root} to ${s.bucket}/${s.prefix} on ${s.endpoint}`);
 
   const entries = [];
   const stats = { files: 0, bytes: 0, newPieces: 0, sentBytes: 0, reused: 0, changed: 0 };
@@ -186,7 +187,7 @@ export async function backup(folder, opts = {}) {
     const now = Date.now();
     if (!force && now - last < 500) return;
     last = now;
-    process.stderr.write(`\r  ${stats.files}/${paths.length} files, ${fmt(stats.bytes)} read, ${stats.newPieces} new pieces sent (${fmt(stats.sentBytes)})   `);
+    process.stderr.write(`\r  ${stats.files}/${paths.length} files, ${fmt(stats.bytes)} read, ${n(stats.newPieces, 'new piece')} sent (${fmt(stats.sentBytes)})   `);
   };
 
   await pool(paths, 4, async (p) => {
@@ -237,8 +238,8 @@ export async function backup(folder, opts = {}) {
   await writeFile(cacheFile, JSON.stringify(nextCache));
 
   const secs = ((Date.now() - started) / 1000).toFixed(1);
-  say(`Snapshot ${id}: ${entries.length} files, ${fmt(total)}. ${stats.changed} new or changed, ${stats.reused} unchanged.`);
-  say(`Sent ${stats.newPieces} encrypted pieces (${fmt(stats.sentBytes)}) in ${secs}s. Stored on TapeRelay through ${s.endpoint}.`);
+  say(`Snapshot ${id}: ${n(entries.length, 'file')}, ${fmt(total)}. ${stats.changed} new or changed, ${stats.reused} unchanged.`);
+  say(`Sent ${n(stats.newPieces, 'encrypted piece')} (${fmt(stats.sentBytes)}) in ${secs}s. Stored on TapeRelay through ${s.endpoint}.`);
   if (s.trialExpires) say(`This is a free test key (until ${new Date(s.trialExpires).toDateString()}). Run Spool on your own circuit to keep backups for good.`);
   return { snapshot: id, ...stats, total };
 }
