@@ -4,7 +4,7 @@
 
 **Any app that speaks S3 can store its files on TapeRelay, on X Layer, by changing one URL.**
 
-[spoolhq.xyz](https://spoolhq.xyz) · [live demo](https://spoolhq.xyz/console?demo=1) · [docs](https://spoolhq.xyz/docs) · [proof on X Layer](https://spoolhq.xyz/verify) · [security](SECURITY.md)
+[spoolhq.xyz](https://spoolhq.xyz) · [demo video (2:31)](https://youtu.be/ldtfBqm1wws) · [live demo](https://spoolhq.xyz/console?demo=1) · [docs](https://spoolhq.xyz/docs) · [proof on X Layer](https://spoolhq.xyz/verify) · [security](SECURITY.md)
 
 The AWS CLI, rclone, restic, Cyberduck, boto3, the AWS SDKs, Nextcloud, Mastodon, Strapi and countless backup tools
 all speak Amazon S3. Point one at Spool and its files are stored as TapeRelay files on X Layer mainnet: chunked,
