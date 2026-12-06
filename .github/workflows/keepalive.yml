@@ -1,5 +1,6 @@
 # Render's free plan sleeps after about 15 idle minutes, and the next visitor waits ~50 s.
-# A tiny request every 10 minutes keeps spoolhq.xyz awake. Turn it off under Actions in GitHub.
+# The server now pings itself every 10 minutes (see src/cli.js). GitHub often runs this schedule hours
+# late, so it is only a backup. Turn it off under Actions in GitHub.
 name: keep spoolhq.xyz awake
 on:
   schedule:

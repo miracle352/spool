@@ -188,6 +188,15 @@ spool.keeper = new Keeper({
   log: values.quiet ? () => {} : (...a) => console.log(new Date().toISOString(), ...a), note: (t, d) => spool.note(t, d),
 }).start();
 const addr = await spool.listen(Number(values.port), values.host);
+// Render's free plan puts a service to sleep after 15 minutes without outside requests, and GitHub's
+// scheduled pings can run hours late. Render sets RENDER_EXTERNAL_URL, so call our own public address
+// every 10 minutes: the request comes back in through Render's front door, which counts as a visit.
+// Set SPOOL_SELF_PING_URL to another address, or to an empty string to turn this off.
+const selfUrl = process.env.SPOOL_SELF_PING_URL ?? process.env.RENDER_EXTERNAL_URL;
+if (selfUrl) {
+  const ping = () => fetch(new URL('/_spool/health', selfUrl), { signal: AbortSignal.timeout(20_000) }).catch(() => {});
+  setInterval(ping, 10 * 60_000).unref();
+}
 const k = cfg.keys[0];
 console.log(`
   Spool is listening on http://${values.host === '0.0.0.0' ? 'localhost' : values.host}:${addr.port}
