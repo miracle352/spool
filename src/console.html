@@ -158,6 +158,8 @@
   .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line-strong); color: var(--muted); }
   .pill.enc { color: var(--verified); border-color: rgba(92, 198, 166, 0.35); }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  a { text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
+  a:hover { text-decoration-color: currentColor; }
   a.btn { text-decoration: none; color: inherit; }
   a.btn.primary { color: var(--on-signal); }
   .share { border: 1px dashed var(--line-strong); border-radius: var(--radius-s); padding: 12px; display: grid; gap: 10px; justify-items: start; }
@@ -210,6 +212,10 @@
   .chainlist li b.no { color: var(--danger); }
   .chain p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
   .chain p a { color: var(--signal); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chips a, .chain p .chips a { font-size: 12px; line-height: 1; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--ink); text-decoration: none; transition: border-color .15s, color .15s; }
+  .chips a:hover, .chain p .chips a:hover { border-color: var(--signal); color: var(--signal); }
+  .chips a::after { content: " ↗"; color: var(--faint); }
   .rule-line { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); line-height: 1.5; }
   .rule-line b { color: var(--verified); font-weight: 600; }
   .rule-line b.wait { color: var(--signal); }
@@ -1144,16 +1150,18 @@
       const ul = $('#chain-list'); ul.replaceChildren();
       for (const srv of v.servers || []) ul.append(el('li', { title: srv.name }, el('span', {}, srv.name.split('.')[0]), el('b', { class: srv.onChain ? '' : 'no' }, srv.onChain ? 'registered on chain' : 'not on chain')));
       const note = $('#chain-note'); note.replaceChildren();
-      const brief = !!state.status?.trial;
+      const brief = !!state.status?.trial || !!state.status?.account;
       ul.hidden = brief; $('#rule-line').hidden = brief;
       if (v.error) note.append(v.error);
-      else if (brief) note.append(`The ${(v.servers || []).length} servers holding your files are the ones registered on X Layer. `,
-        el('a', { href: ENDPOINT + '/verify', target: '_blank', rel: 'noopener' }, 'See the proof'));
-      else note.append(
-        `Circuit ${v.circuit.replace(/\.tape$/, '')}, held by ${v.holder.slice(0, 6)}…${v.holder.slice(-4)}. Server list read from its container at block ${v.block?.toLocaleString() ?? '?'} and checked by SHA-256. `,
-        v.deweb?.active ? el('span', {}, 'DeWEB site ', el('a', { href: v.deweb.url, target: '_blank', rel: 'noopener' }, 'live'), ` until ${new Date(v.deweb.paidUntil * 1000).getFullYear()}. `) : '',
-        el('a', { href: v.explorer, target: '_blank', rel: 'noopener' }, 'Container on OKLink'), '. ',
-        el('a', { href: ENDPOINT + '/verify', target: '_blank', rel: 'noopener' }, 'See the full proof'));
+      else {
+        const chip = (href, label) => el('a', { href, target: '_blank', rel: 'noopener' }, label);
+        if (brief) note.append(`The ${(v.servers || []).length} servers holding your files are the ones registered on X Layer.`);
+        else note.append(`Circuit ${v.circuit.replace(/\.tape$/, '')}, held by ${v.holder.slice(0, 6)}…${v.holder.slice(-4)}. Server list read from its container at block ${v.block?.toLocaleString() ?? '?'} and checked by SHA-256.`);
+        note.append(el('span', { class: 'chips' },
+          chip(ENDPOINT + '/verify', 'Full proof'),
+          brief ? null : chip(v.explorer, 'OKLink'),
+          !brief && v.deweb?.active ? chip(v.deweb.url, 'DeWEB site') : null));
+      }
     } catch (e) { $('#chain-card').hidden = false; $('#chain-big').textContent = 'Could not check'; $('#chain-note').textContent = e.message; }
     btn.disabled = false; btn.textContent = 'Check now';
   }
@@ -1721,7 +1729,7 @@
     'Uploads, downloads and deletes show up here.': '上传、下载和删除会显示在这里。',
     'Matches the chain': '与链上一致', 'Could not check': '无法检查', 'Mismatch found': '发现不一致',
     'registered on chain': '已在链上登记', 'not on chain': '不在链上', 'DeWEB site': 'DeWEB 网站', 'live': '在线',
-    'Container on OKLink': '在 OKLink 上查看容器', 'See the full proof': '查看完整证明',
+    'Container on OKLink': '在 OKLink 上查看容器', 'See the full proof': '查看完整证明', 'Full proof': '完整证明', 'DeWEB site': 'DeWEB 网站',
     'Upload rule on chain.': '上传规则已上链。', 'Upload rule not on chain yet.': '上传规则还没有上链。',
     'Filter this folder': '筛选这个文件夹', 'Filter files in this folder': '筛选这个文件夹里的文件', 'Location': '位置',
     'Publish to DeWEB': '发布到 DeWEB', 'Upload files': '上传文件',

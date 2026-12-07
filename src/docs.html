@@ -23,7 +23,8 @@
   html { scroll-padding-top: 84px; }
   html[data-lang="en"] .zh, html[data-lang="zh"] .en { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); }
-  a { color: var(--signal); }
+  a { color: var(--signal); text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: rgba(242, 165, 65, 0.35); }
+  a:hover { text-decoration-color: currentColor; }
   :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
   .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
   header { border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(17, 14, 11, 0.94); backdrop-filter: blur(8px); z-index: 5; }
