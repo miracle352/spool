@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spool hosted: terms, and reporting a file</title>
+<meta name="description" content="What you get with a Spool hosted account, what happens if you don't pay, what isn't allowed, and how to report a file.">
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #110e0b; --paper: #1a1612; --paper-2: #221d17; --deep: #0a0806;
+    --ink: #f1e8da; --muted: #a6998a; --faint: #6f6457; --line: #2f2821; --line-strong: #463c32;
+    --signal: #f2a541; --verified: #5cc6a6; --danger: #ff7a63;
+    --sans: "Schibsted Grotesk", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scroll-padding-top: 84px; }
+  html[data-lang="en"] .zh, html[data-lang="zh"] .en { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); }
+  a { color: var(--signal); }
+  :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+  header { border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(17, 14, 11, 0.94); backdrop-filter: blur(8px); z-index: 5; }
+  header .wrap { display: flex; align-items: center; gap: 14px; height: 64px; }
+  .mark { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 20px; color: var(--ink); text-decoration: none; letter-spacing: -0.02em; }
+  .mark svg { width: 24px; height: 24px; color: var(--signal); }
+  .mark small { font: 500 14px var(--sans); color: var(--muted); letter-spacing: 0; }
+  header .sp { flex: 1; }
+  header nav { display: flex; gap: 6px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line-strong); background: none; color: var(--ink); padding: 7px 14px; border-radius: 999px; font: 500 14px var(--sans); cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn:hover { border-color: var(--ink); }
+  .btn.primary { background: var(--signal); border-color: var(--signal); color: #1a1209; font-weight: 600; }
+  .lang { display: flex; flex: none; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .lang button { border: 0; background: none; color: var(--muted); font: 500 13px var(--sans); padding: 6px 11px; cursor: pointer; white-space: nowrap; }
+  .lang button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+  main { padding: 40px 0 90px; max-width: 760px; }
+  h1 { font-size: clamp(32px, 4.6vw, 46px); line-height: 1.05; letter-spacing: -0.035em; margin: 0 0 14px; font-weight: 800; }
+  .lede { color: var(--muted); font-size: 18px; margin: 0 0 26px; max-width: 62ch; }
+  section { padding-top: 22px; margin-top: 28px; border-top: 1px solid var(--line); }
+  h2 { font-size: 24px; letter-spacing: -0.02em; margin: 0 0 8px; }
+  p, li { color: #d9cfc1; }
+  p { margin: 0 0 12px; max-width: 68ch; }
+  ul { padding-left: 20px; margin: 0 0 12px; }
+  li { margin: 4px 0; }
+  form { display: grid; gap: 12px; max-width: 560px; margin-top: 14px; }
+  label { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+  input, textarea { background: var(--paper); border: 1px solid var(--line-strong); color: var(--ink); border-radius: 10px; padding: 10px 12px; font: 15px var(--sans); }
+  textarea { min-height: 110px; resize: vertical; }
+  .note { font-size: 14px; color: var(--muted); }
+  .ok { color: var(--verified); } .bad { color: var(--danger); }
+  @media (max-width: 600px) { header nav .btn:not(.primary), .mark small { display: none; } header .wrap { gap: 8px; padding: 0 14px; } header .btn.primary { padding: 7px 11px; font-size: 13px; } .lang button { padding: 6px 9px; } .mark { font-size: 18px; } }
+  footer { border-top: 1px solid var(--line); padding: 26px 0 40px; color: var(--faint); font-size: 14px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="reel" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10.5" stroke-width="1.5"/><circle cx="12" cy="12" r="3" stroke-width="1.5"/><circle cx="12" cy="5.5" r="1.6" stroke-width="1.2"/><circle cx="17.6" cy="15.2" r="1.6" stroke-width="1.2"/><circle cx="6.4" cy="15.2" r="1.6" stroke-width="1.2"/></symbol>
+</svg>
+<header>
+  <div class="wrap">
+    <a class="mark" href="/"><svg><use href="#reel"/></svg>spool <small class="en">terms</small><small class="zh">条款</small></a>
+    <div class="sp"></div>
+    <nav>
+      <div class="lang" role="group" aria-label="Language"><button data-lang="en" aria-pressed="true">EN</button><button data-lang="zh" aria-pressed="false">中文</button></div>
+      <a class="btn" href="/docs"><span class="en">Docs</span><span class="zh">文档</span></a>
+      <a class="btn primary" href="/console?signup=1"><span class="en">Create a free account</span><span class="zh">创建免费账户</span></a>
+    </nav>
+  </div>
+</header>
+<div class="wrap">
+<main>
+  <h1><span class="en">Spool hosted, in plain words</span><span class="zh">Spool 托管服务，说清楚</span></h1>
+  <p class="lede"><span class="en">What you get, what it costs, what happens if you stop paying, and what isn't allowed. Last updated December 7, 2026.</span><span class="zh">你能得到什么、费用多少、不再付费会怎样，以及哪些内容不允许。最后更新：2026 年 12 月 7 日。</span></p>
+
+  <section>
+    <h2><span class="en">Early software</span><span class="zh">早期软件</span></h2>
+    <p class="en">Spool is new, and the hosted gateway at spoolhq.xyz is run by one developer. Your files are kept on several TapeRelay servers on X Layer and checked all the time, but there is no guarantee. Keep another copy of anything you can't afford to lose.</p>
+    <p class="zh">Spool 是新项目，spoolhq.xyz 上的托管网关由一位开发者运营。你的文件保存在 X Layer 上的多台 TapeRelay 服务器上，并持续校验，但不作任何保证。无法承受丢失的文件，请另外保留一份。</p>
+    <p class="en">If hosted Spool ever shuts down, you get at least 30 days' notice on this page and on X (<a href="https://x.com/ThePythonBoy352">@ThePythonBoy352</a>) to move your files out, and any unused balance goes back to the wallet that paid it.</p>
+    <p class="zh">如果托管服务将来关闭，会在这个页面和 X（<a href="https://x.com/ThePythonBoy352">@ThePythonBoy352</a>）上至少提前 30 天通知，让你把文件迁走；未用完的余额会退回付款的钱包。</p>
+  </section>
+
+  <section>
+    <h2><span class="en">What it costs</span><span class="zh">费用</span></h2>
+    <ul class="en">
+      <li>Every account gets 5 GB free, with no time limit.</li>
+      <li>Past that, storage is $0.06 per GB a month for 3 copies, charged a little every hour from a balance you top up in USD₮0 on X Layer. Downloads are free.</li>
+      <li>A top-up is collected on X Layer before it's added to your balance, and you can see the transaction.</li>
+    </ul>
+    <ul class="zh">
+      <li>每个账户 5 GB 免费，没有时间限制。</li>
+      <li>超出部分每 GB 每月 $0.06（3 份副本），每小时从你用 X Layer 上的 USD₮0 充值的余额中扣一点。下载免费。</li>
+      <li>每笔充值都先在 X Layer 上收款，再记入余额，你可以看到这笔交易。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="en">If you stop paying</span><span class="zh">如果不再付费</span></h2>
+    <p class="en">When your files are bigger than what's free plus what your balance covers, new uploads stop. You can still read, download and delete everything. Nothing is deleted automatically.</p>
+    <p class="zh">当你的文件超过免费额度加余额所能覆盖的容量时，新的上传会停止。你仍然可以读取、下载和删除所有文件。不会自动删除任何东西。</p>
+  </section>
+
+  <section>
+    <h2><span class="en">Public and private</span><span class="zh">公开与私有</span></h2>
+    <p class="en">Files in a public bucket are stored as plain TapeRelay files: anyone with a file's link can view it, and copies someone else makes can't be taken back. Files in a private bucket are encrypted by the gateway before they leave it. The gateway holds that key, so for files that must stay secret even from the gateway, encrypt them yourself first; <code>spool backup</code> does that for you.</p>
+    <p class="zh">公开桶里的文件以普通 TapeRelay 文件存储：拿到链接的人都能查看，别人保存的副本也无法收回。私有桶里的文件在离开网关前由网关加密。这把密钥在网关手里，所以如果文件必须连网关也看不到，请先自己加密；<code>spool backup</code> 会帮你做到。</p>
+  </section>
+
+  <section>
+    <h2><span class="en">Your keys</span><span class="zh">你的密钥</span></h2>
+    <p class="en">There is no email or password, only your keys. Keep them safe: anyone with them can read and change your files, and a lost secret can't be shown again. You can make new keys and remove old ones in the console while you're signed in.</p>
+    <p class="zh">没有邮箱和密码，只有你的密钥。请妥善保管：拿到密钥的人都能读取和修改你的文件，丢失的私密密钥无法再次显示。登录控制台后，你可以生成新密钥、移除旧密钥。</p>
+  </section>
+
+  <section>
+    <h2><span class="en">Not allowed</span><span class="zh">不允许的内容</span></h2>
+    <ul class="en">
+      <li>Anything illegal where you or the viewer are, including content that sexualizes minors.</li>
+      <li>Files you don't have the right to share.</li>
+      <li>Malware, phishing pages, or files meant to harm someone.</li>
+      <li>Using Spool to get around another service's limits or to attack it.</li>
+    </ul>
+    <ul class="zh">
+      <li>在你或观看者所在地违法的任何内容，包括涉及未成年人的性内容。</li>
+      <li>你无权分享的文件。</li>
+      <li>恶意软件、钓鱼页面，或意图伤害他人的文件。</li>
+      <li>利用 Spool 绕过其他服务的限制或攻击其他服务。</li>
+    </ul>
+    <p class="en">Files that break these rules are taken down, and the account can be suspended. Taking a file down deletes it from Spool and releases its data on TapeRelay.</p>
+    <p class="zh">违反这些规则的文件会被下架，账户可能被暂停。下架会把文件从 Spool 删除，并释放它在 TapeRelay 上的数据。</p>
+  </section>
+
+  <section id="report">
+    <h2><span class="en">Report a file</span><span class="zh">举报文件</span></h2>
+    <p class="en">Seen a file stored through Spool that breaks these rules? Tell us. Reports go straight to the gateway owner.</p>
+    <p class="zh">看到通过 Spool 存储的文件违反了这些规则？请告诉我们。举报会直接送到网关所有者那里。</p>
+    <form id="report-form">
+      <label><span class="en">Link to the file, or its bucket and name</span><span class="zh">文件链接，或它的桶和文件名</span><input name="link" required maxlength="500" placeholder="https://… or bucket/file.mp4" spellcheck="false"></label>
+      <label><span class="en">What's wrong with it</span><span class="zh">问题是什么</span><textarea name="reason" required maxlength="1000"></textarea></label>
+      <label><span class="en">How to reach you (optional)</span><span class="zh">联系方式（可选）</span><input name="contact" maxlength="200" placeholder="X handle or email"></label>
+      <div><button class="btn primary" type="submit"><span class="en">Send report</span><span class="zh">提交举报</span></button></div>
+      <p class="note" id="report-out" role="status"></p>
+    </form>
+  </section>
+</main>
+</div>
+<footer><div class="wrap"><span class="en">Questions: <a href="https://x.com/ThePythonBoy352">@ThePythonBoy352</a> on X, or an issue on <a href="https://github.com/miracle352/spool/issues">GitHub</a>.</span><span class="zh">有问题：在 X 上找 <a href="https://x.com/ThePythonBoy352">@ThePythonBoy352</a>，或在 <a href="https://github.com/miracle352/spool/issues">GitHub</a> 提 issue。</span></div></footer>
+<script>
+(() => {
+  const root = document.documentElement;
+  const setLang = (l) => {
+    root.dataset.lang = l; root.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('.lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === l)));
+    try { localStorage.setItem('spool-lang', l); } catch {}
+  };
+  let saved = 'en';
+  try { saved = localStorage.getItem('spool-lang') || (/^zh/i.test(navigator.language) ? 'zh' : 'en'); } catch {}
+  setLang(saved === 'zh' ? 'zh' : 'en');
+  document.querySelectorAll('.lang button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
+  const q = new URLSearchParams(location.search);
+  const form = document.getElementById('report-form');
+  if (q.get('bucket')) form.link.value = `${q.get('bucket')}/${q.get('key') || ''}`;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const out = document.getElementById('report-out');
+    const zh = root.dataset.lang === 'zh';
+    const link = form.link.value.trim();
+    // "bucket/file" is matched to the bucket and file name; anything else is kept as a link for the owner to look at.
+    const m = /^([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/(.+)$/.exec(link);
+    const body = { link, reason: form.reason.value.trim(), contact: form.contact.value.trim(), ...(m && !/^https?:/.test(link) ? { bucket: m[1], key: m[2] } : {}) };
+    try {
+      const r = await fetch('/_spool/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || r.status);
+      out.className = 'note ok'; out.textContent = zh ? '已收到，谢谢。' : 'Got it, thank you.';
+      form.reset();
+    } catch (err) { out.className = 'note bad'; out.textContent = (zh ? '没有发送成功：' : 'That didn\'t send: ') + err.message; }
+  });
+})();
+</script>
+</body>
+</html>

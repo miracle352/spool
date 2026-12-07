@@ -116,7 +116,7 @@
     <nav>
       <div class="lang" role="group" aria-label="Language"><button data-lang="en" aria-pressed="true">EN</button><button data-lang="zh" aria-pressed="false">中文</button></div>
       <a class="btn hide-s" href="/verify"><span class="en">Proof on X Layer</span><span class="zh">X Layer 上的证明</span></a>
-      <a class="btn primary" href="/console?trial=1"><span class="en">Get a test key</span><span class="zh">领取测试密钥</span></a>
+      <a class="btn primary" href="/console?signup=1"><span class="en">Create a free account</span><span class="zh">创建免费账户</span></a>
     </nav>
   </div>
 </header>
@@ -124,6 +124,7 @@
 <div class="wrap layout">
   <nav class="toc" id="toc" aria-label="On this page">
     <p class="en">Start</p><p class="zh">开始</p>
+    <a href="#hosted"><span class="en">A free account</span><span class="zh">免费账户</span></a>
     <a href="#keys"><span class="en">Keys and settings</span><span class="zh">密钥和设置</span></a>
     <a href="#backup"><span class="en">Back up a computer</span><span class="zh">备份一台电脑</span></a>
     <p class="en">Tools</p><p class="zh">工具</p>
@@ -145,10 +146,32 @@
     <p class="lede en">Spool speaks the S3 API. Point any S3 tool at it, and your files are stored on TapeRelay servers registered on X Layer. Each section below is copy and paste.</p>
     <p class="lede zh">Spool 说的是 S3 API。把任何 S3 工具指向它，你的文件就会存到在 X Layer 上登记的 TapeRelay 服务器。下面每一节都可以直接复制粘贴。</p>
 
+    <section id="hosted">
+      <h2><span class="tool"><svg><use href="#i-key"/></svg></span><span class="en">A free account on spoolhq.xyz</span><span class="zh">在 spoolhq.xyz 开一个免费账户</span></h2>
+      <p class="en"><a href="/console?signup=1">Create a free account</a>: pick a bucket name, choose public or private, and you get your own keys straight away. No email, no wallet. The first 5 GB are free with no time limit. Past that, storage is $0.06 per GB a month, charged a little every hour from a balance you top up in USD₮0 on X Layer from the console.</p>
+      <p class="zh"><a href="/console?signup=1">创建免费账户</a>：起一个桶名，选择公开或私有，马上就能拿到你自己的密钥。不需要邮箱，也不需要钱包。前 5 GB 免费，没有时间限制。超出部分每 GB 每月 $0.06，每小时从你在控制台用 X Layer 上的 USD₮0 充值的余额中扣一点。</p>
+      <ul class="en">
+        <li><b>Public buckets</b> keep files as plain TapeRelay files, so players and websites can show them (OpenYouTape needs one). <b>Private buckets</b> are encrypted before anything leaves the gateway.</li>
+        <li>Your keys only work on your own buckets. Make more buckets with any S3 tool (<code>aws s3 mb s3://name</code>), or more keys in the console.</li>
+        <li>If your files outgrow what's free plus what your balance covers, new uploads stop. Reading and deleting keep working, and nothing is deleted.</li>
+        <li>Already using a test key? Click <b>Keep my files</b> in the console and its bucket moves into a free account.</li>
+        <li>Every upload still goes through the same upload rule on X Layer, and shows up in the <a href="/verify">public decision log</a>.</li>
+      </ul>
+      <ul class="zh">
+        <li><b>公开桶</b>以普通 TapeRelay 文件保存，播放器和网站可以直接展示（OpenYouTape 需要公开桶）。<b>私有桶</b>的内容在离开网关前就会加密。</li>
+        <li>你的密钥只能用在你自己的桶上。可以用任何 S3 工具建更多桶（<code>aws s3 mb s3://名字</code>），也可以在控制台生成更多密钥。</li>
+        <li>如果文件超过免费额度加余额能覆盖的容量，新的上传会停止。读取和删除照常可用，不会删除任何东西。</li>
+        <li>已经在用测试密钥？在控制台点<b>保留我的文件</b>，它的桶就会转入免费账户。</li>
+        <li>每次上传仍然经过 X Layer 上同一条上传规则，并出现在<a href="/verify">公开的决定记录</a>里。</li>
+      </ul>
+      <p class="en">The <a href="/terms">terms</a> are short and in plain words.</p>
+      <p class="zh"><a href="/terms">条款</a>很短，都是大白话。</p>
+    </section>
+
     <section id="keys">
       <h2><span class="tool"><svg><use href="#i-key"/></svg></span><span class="en">Keys and settings</span><span class="zh">密钥和设置</span></h2>
-      <p class="en">Click <a href="/console?trial=1">Get a test key</a> for your own keys and a private bucket (100 MiB, 7 days). It needs no wallet. To keep files for longer, <a href="https://github.com/miracle352/spool#on-x-layer-mainnet">run Spool on your own circuit</a>.</p>
-      <p class="zh">点击<a href="/console?trial=1">领取测试密钥</a>，就能拿到你自己的密钥和一个私有桶（100 MiB，7 天），不需要钱包。想长期保存文件，可以<a href="https://github.com/miracle352/spool#on-x-layer-mainnet">在你自己的电路上运行 Spool</a>。</p>
+      <p class="en">Use the keys from your <a href="#hosted">free account</a>. Just trying it for a few minutes? <a href="/console?trial=1">Get a test key</a> instead (100 MiB, 7 days). To run everything yourself, <a href="https://github.com/miracle352/spool#on-x-layer-mainnet">run Spool on your own circuit</a>.</p>
+      <p class="zh">使用你<a href="#hosted">免费账户</a>的密钥。只想试几分钟？可以<a href="/console?trial=1">领取测试密钥</a>（100 MiB，7 天）。想完全自己运行，可以<a href="https://github.com/miracle352/spool#on-x-layer-mainnet">在你自己的电路上运行 Spool</a>。</p>
       <dl class="facts">
         <dt class="en">Endpoint</dt><dt class="zh">地址</dt><dd data-ep>https://spoolhq.xyz</dd>
         <dt class="en">Region</dt><dt class="zh">区域</dt><dd>us-east-1</dd>

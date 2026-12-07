@@ -218,6 +218,7 @@
   .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid #5a4e41; border-radius: 18px; overflow: hidden; background: var(--paper); }
   .plan { padding: 30px; border-right: 1px solid var(--line); }
   .plan:last-child { border-right: 0; }
+  .plan .plan-cta { margin-top: 14px; display: inline-flex; }
   .plan.featured { background: var(--signal); color: var(--on-signal); }
   .plan.featured p, .plan.featured li { color: #4a3414; }
   .plan h3 { margin: 0; font-size: 20px; }
@@ -329,6 +330,7 @@
           <button class="btn solid" id="tour-btn" data-i18n="hero.tour">Take the tour</button>
           <a class="btn" href="/console?demo=1" id="demo-btn" data-i18n="hero.demo">Open the live demo</a>
           <a class="btn" href="/console?trial=1" id="trial-cta" data-i18n="hero.trial" hidden>Get a free test key</a>
+          <a class="btn" href="/console?signup=1" id="hosted-cta" data-i18n="hero.hosted" hidden>Create a free account</a>
         </div>
       </div>
       <aside class="live blurin d4" id="live" aria-label="Live status from TapeRelay mainnet">
@@ -453,8 +455,8 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
       <p class="sub reveal" data-i18n="price.sub">Storage underneath is TapeRelay's, paid in $BEM. Spool handles that for you.</p>
       <div class="plans reveal">
         <div class="plan"><h3 data-i18n="price.self">Self-host</h3><div class="price">$0</div><p data-i18n="price.selfp">Open source, MIT. Run it next to your app with your own circuit.</p><ul><li data-i18n="price.self1">Your keys never leave your machine</li><li data-i18n="price.self2">Local test nodes included</li></ul></div>
-        <div class="plan featured"><h3 data-i18n="price.host">Hosted</h3><div class="price"><span data-i18n="price.hostp">$0.06</span><small data-i18n="price.hostu">per GB a month</small></div><p data-i18n="price.hostd">We run the gateway. You get an endpoint and keys, and pay monthly in USDT on X Layer. Every file on 3 servers, no fee to download.</p><ul><li data-i18n="price.host1">Copies checked and repaired for you</li><li data-i18n="price.host2">Agents pay per upload with x402</li><li data-i18n="price.host3">One copy instead of three: $0.02 per GB a month</li></ul></div>
-        <div class="plan"><h3 data-i18n="price.free">Start free</h3><div class="price">5 GiB</div><p data-i18n="price.freep">Each TapeRelay server gives every circuit 5 GiB free during the test period.</p><ul><li data-i18n="price.free1">Enough to try every tool</li><li data-i18n="price.free2">Upgrade when you need more</li></ul></div>
+        <div class="plan featured"><h3 data-i18n="price.host">Hosted</h3><div class="price"><span data-i18n="price.hostp">$0.06</span><small data-i18n="price.hostu">per GB a month</small></div><p data-i18n="price.hostd">Sign up in a minute and get your own endpoint and keys. Past the free 5 GB, storage is charged from a balance you top up in USDT on X Layer. Every file on 3 servers, no fee to download.</p><ul><li data-i18n="price.host1">Copies checked and repaired for you</li><li data-i18n="price.host2">Agents pay per upload with x402</li><li data-i18n="price.host3">One copy instead of three: $0.02 per GB a month (soon)</li></ul></div>
+        <div class="plan"><h3 data-i18n="price.free">Start free</h3><div class="price">5 GB</div><p data-i18n="price.freep">Every hosted account starts with 5 GB free, with no time limit. No email, no card, no wallet.</p><ul><li data-i18n="price.free1">Public buckets for videos and sites, private ones encrypted</li><li data-i18n="price.free2">Already on a test key? Keep your files</li></ul><a class="btn solid plan-cta" href="/console?signup=1" data-i18n="price.freecta">Create a free account</a></div>
       </div>
       <p class="sub reveal" style="margin-top:18px;font-size:14px" data-i18n="price.basis">Where the price comes from: each TapeRelay server sells 5 GiB for 90 days for 0.005 BEM, so three copies cost 0.001 BEM per GiB a month. Spool buys that for you and charges in USDT. If BEM moves a lot, the price follows, with 30 days' notice.</p>
     </div>
@@ -482,6 +484,7 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
       <a href="https://www.taperelay.com/console/">TapeRelay console</a>
       <a href="/docs" data-i18n="foot.docs">Docs</a>
       <a href="/verify" data-i18n="foot.verify">Proof on X Layer</a>
+      <a href="/terms" data-i18n="foot.terms">Terms and reporting a file</a>
       <a href="https://web3.okx.com/xlayer/build-x-series" data-i18n="foot.built">Built for X Layer TapeOut Accelerate</a>
     </nav>
   </div>
@@ -502,7 +505,7 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
       'nav.how': '原理', 'nav.tools': '工具', 'nav.agents': '智能体', 'nav.pricing': '价格', 'nav.console': '打开控制台',
       'hero.l1': '你的 S3，', 'hero.l2': '存在 X Layer。',
       'hero.lede': '把任何 S3 工具指向 Spool，文件就存进 <strong>TapeRelay</strong>：先加密，再复制到每一台服务器，并且一直核对。不用学任何新东西。',
-      'hero.tour': '跟着看一遍', 'hero.demo': '打开在线演示', 'hero.trial': '免费领一把测试密钥', 'np.open': '打开在线演示', 'np.verify': '查看链上证明', 'foot.docs': '文档', 'foot.verify': '链上证明',
+      'hero.tour': '跟着看一遍', 'hero.demo': '打开在线演示', 'hero.trial': '免费领一把测试密钥', 'hero.hosted': '创建免费账户', 'price.freecta': '创建免费账户', 'foot.terms': '条款与举报文件', 'np.open': '打开在线演示', 'np.verify': '查看链上证明', 'foot.docs': '文档', 'foot.verify': '链上证明',
       'live.title': '来自 TapeRelay 的实时状态',
       'stats.files': '经 Spool 存储的文件', 'stats.pieces': 'TapeRelay 上的数据块，每块都按 SHA-256 核对', 'stats.servers': '每块数据都有副本的独立服务器', 'stats.checked': '距上次核对全部副本',
       'how.title': '你的应用和 X Layer 之间，只隔一个网关。', 'how.sub': '应用照旧说 S3。Spool 把每个请求变成你自己电路上的 TapeRelay 文件，并让它们一直完好。',
@@ -516,8 +519,8 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
       'agents.mcp': '把 Spool 加到任何 MCP 客户端。智能体就能列出、读取和保存你桶里的文件。', 'agents.x402': '没有密钥时，上传会收到一个付款请求。智能体在 X Layer 上签一笔 USDT0 转账，再重试一次。',
       'price.title': '用 USDT 付款。不用信用卡，不用 AWS 账号。', 'price.sub': '底层存储来自 TapeRelay，用 $BEM 结算，这些都由 Spool 替你处理。',
       'price.self': '自己部署', 'price.selfp': '开源，MIT 许可。用你自己的电路，部署在你的应用旁边。', 'price.self1': '密钥从不离开你的机器', 'price.self2': '自带本地测试节点',
-      'price.host': '托管服务', 'price.hostp': '$0.06', 'price.hostu': '每 GB 每月', 'price.hostd': '我们运行网关，你拿到地址和密钥，每月用 X Layer 上的 USDT 付款。每个文件存 3 台服务器，下载不收费。', 'price.host1': '副本由我们核对和修复', 'price.host2': '智能体可用 x402 按次付费', 'price.host3': '只存一份（而不是三份）：每 GB 每月 $0.02',
-      'price.basis': '价格来源：每台 TapeRelay 服务器以 0.005 BEM 出售 5 GiB、90 天的空间，所以三份副本每 GiB 每月成本 0.001 BEM。Spool 替你购买，并以 USDT 收费。如果 BEM 价格大幅变动，价格随之调整，提前 30 天通知。', 'price.free': '免费开始', 'price.freep': '测试期内，每台 TapeRelay 服务器给每个电路 5 GiB 免费空间。', 'price.free1': '足够试遍所有工具', 'price.free2': '需要更多时再升级',
+      'price.host': '托管服务', 'price.hostp': '$0.06', 'price.hostu': '每 GB 每月', 'price.hostd': '一分钟注册，拿到你自己的地址和密钥。超出免费 5 GB 的部分，从你用 X Layer 上的 USDT 充值的余额中扣费。每个文件存 3 台服务器，下载不收费。', 'price.host1': '副本由我们核对和修复', 'price.host2': '智能体可用 x402 按次付费', 'price.host3': '只存一份（而不是三份）：每 GB 每月 $0.02（即将推出）',
+      'price.basis': '价格来源：每台 TapeRelay 服务器以 0.005 BEM 出售 5 GiB、90 天的空间，所以三份副本每 GiB 每月成本 0.001 BEM。Spool 替你购买，并以 USDT 收费。如果 BEM 价格大幅变动，价格随之调整，提前 30 天通知。', 'price.free': '免费开始', 'price.freep': '每个托管账户都有 5 GB 免费空间，没有时间限制。不需要邮箱、银行卡或钱包。', 'price.free1': '公开桶放视频和网站，私有桶加密存储', 'price.free2': '已经在用测试密钥？文件可以保留', 
       'start.title': '三步跑起来。', 'start.1t': '开通电路', 'start.1': '在 <a href="https://www.taperelay.com/console/">TapeRelay 控制台</a> 开通一个 X Layer 上的电路，一次性花费 0.0813 OKB。',
       'start.2t': '生成密钥', 'start.2': '生成一把开发者密钥，勾选 <code class="inline">objects</code>、<code class="inline">release</code> 和 <code class="inline">pointers</code>。', 'start.3t': '运行 Spool',
       'foot.built': '为 X Layer TapeOut Accelerate 而做',
@@ -735,7 +738,8 @@ signed EIP-3009 transfer of 0.001 USDT0, retry
     countTo(document.querySelector('[data-count="servers"]'), servers.length);
     $('#checked').textContent = s.keeper ? ago(s.keeper.at) : '–';
     if (s.demo) $('#demo-btn').href = '/console?demo=1';
-    $('#trial-cta').hidden = !s.trials;
+    $('#trial-cta').hidden = !s.trials || !!s.hosted;
+    $('#hosted-cta').hidden = !s.hosted;
   }
   refresh(); setInterval(refresh, 15000);
   // tap / click toggles the status panel (hover and keyboard focus open it too); outside click or Esc closes it

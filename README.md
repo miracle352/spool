@@ -16,15 +16,15 @@ Built for the X Layer TapeOut Accelerate hackathon (OKX Build X Series).
 
 ## For judges
 
-Start with [the free test key](https://spoolhq.xyz) (no wallet), or the [read-only demo](https://spoolhq.xyz/console?demo=1).
+Start with [a free account](https://spoolhq.xyz/console?signup=1) (5 GB, no email, no wallet), or the [read-only demo](https://spoolhq.xyz/console?demo=1).
 Everything below is live on X Layer mainnet and can be checked without trusting us.
 
 | Criterion | What Spool brings | Check it |
 |---|---|---|
-| **User value and commercial potential** | OpenYouTape is adding Spool as an upload route ([PR #1](https://github.com/xiaozhanyangx/OpenYouTape/pull/1)). Every app that already saves files to Amazon S3 can store them on TapeRelay by changing one URL: the AWS CLI, rclone, restic, Cyberduck, the AWS SDKs. Storj and Filebase built businesses on this same S3 layer. Revenue: hosted accounts billed per GB-month in USDT, and AI agents paying per upload | [Who it's for](#who-its-for) · [the first real agent payment](https://www.oklink.com/xlayer/tx/0x1f836196e539d9ace74cffc91021747a873d2af75aeab4d54b76273a43135c60) |
+| **User value and commercial potential** | OpenYouTape is adding Spool as an upload route ([PR #1](https://github.com/xiaozhanyangx/OpenYouTape/pull/1)). Every app that already saves files to Amazon S3 can store them on TapeRelay by changing one URL: the AWS CLI, rclone, restic, Cyberduck, the AWS SDKs. Storj and Filebase built businesses on this same S3 layer. Revenue: self-serve hosted accounts (5 GB free, then $0.06 per GB-month charged hourly from a balance topped up in USD₮0 on X Layer), and AI agents paying per upload | [Who it's for](#who-its-for) · [the first real agent payment](https://www.oklink.com/xlayer/tx/0x1f836196e539d9ace74cffc91021747a873d2af75aeab4d54b76273a43135c60) |
 | **Innovation** | The only S3 front door for TapeRelay. Fixes TapeRelay's shared-piece delete bug. Who may upload is decided by a rule taped out as a circuit on X Layer, and every decision Spool makes can be replayed against it in your browser. Agents with no account pay a tenth of a cent with x402, collected on X Layer before the file is stored | [The delete bug, reproduced](test/footgun-dedup-delete.mjs) · [Check every decision](https://spoolhq.xyz/verify) |
 | **Ecosystem integration** | TapeRelay for every file, a TapeOut circuit for the upload rule, TapeKit to read the circuit's records, DeWEB for the console itself, USD₮0 on X Layer for payments | [What Spool uses](#what-spool-uses-from-tapeout-and-x-layer) · [the console on DeWEB](https://1421-2-265.tapekit.org/) |
-| **Product readiness and UX** | Live at spoolhq.xyz: one-click test keys, one-command encrypted backups, a console in English and Chinese that works on phones, setup guides for each tool, share links that open in TapeRelay's own player. 20/20 checks with the real AWS SDK, all tests run on every push, and a live stress test (100 MB upload, 200-file sync, rclone, restic) | [Docs](https://spoolhq.xyz/docs) · [Tested](#tested) |
+| **Product readiness and UX** | Live at spoolhq.xyz: sign up in a minute with no email (your own keys, public or private buckets, top-ups from your wallet, plain-English [terms](https://spoolhq.xyz/terms) and a report form), one-click test keys, one-command encrypted backups, a console in English and Chinese that works on phones, setup guides for each tool, share links that open in TapeRelay's own player. 20/20 checks with the real AWS SDK, all tests run on every push, and a live stress test (100 MB upload, 200-file sync, rclone, restic) | [Docs](https://spoolhq.xyz/docs) · [Tested](#tested) |
 
 **A question we expect: why is the upload rule enforced by the gateway, not a contract?** Files go to TapeRelay's
 servers, not to a contract, so no contract can stop an upload, and a transaction per upload would cost gas on every
@@ -46,8 +46,9 @@ the same TapeRelay file reference, so the player is unchanged (tested with a 19 
 
 ## Try it in two minutes
 
-1. Open [spoolhq.xyz](https://spoolhq.xyz) and click **Get a free test key**. You get your own S3 keys and a private
-   bucket (100 MiB, 7 days) on X Layer mainnet. No wallet, no sign-up.
+1. Open [spoolhq.xyz](https://spoolhq.xyz) and click **Create a free account**. Name a bucket, pick public or private,
+   and you get your own S3 keys on X Layer mainnet: 5 GB free with no time limit, no email, no wallet. (Just looking?
+   **Get a free test key** gives you 100 MiB for 7 days in one click.)
 2. Upload from the console, or from your own tools:
 
 ```bash
@@ -90,8 +91,8 @@ is the business:
 Where the price comes from: each TapeRelay server sells 5 GiB for 90 days for 0.005 BEM (its `/v1/info` says so), so
 three copies cost 0.001 BEM per GiB-month, about $0.02–0.05 at recent BEM prices. The rest pays for the gateway, the
 keeper and support. For comparison, AWS S3 Standard is about $0.023 per GB-month for one region and charges for
-downloads. If BEM moves a lot, the price follows, with 30 days' notice. Today the gateway gives free test keys while
-paid accounts are built (see [what's next](#available-today-and-whats-next)).
+downloads. If BEM moves a lot, the price follows, with 30 days' notice. Hosted accounts are open today with 3 copies;
+the 1-copy option isn't open yet.
 
 ## What Spool handles for you
 
@@ -221,8 +222,10 @@ TAPERELAY_KEY=trk1_... node src/cli.js serve --backend taperelay
 
 Keep `.spool/config.json` safe: it holds your S3 keys and the master key that encrypts private buckets. With it and
 your developer key, `node src/cli.js restore --backend taperelay` brings everything back on a new machine. Settings:
-`SPOOL_X402_PAYTO=0x…` turns on x402 uploads, `SPOOL_TRIALS=off` turns off test keys, `SPOOL_PAUSE_UPLOADS=1`
-pauses uploads.
+`SPOOL_X402_PAYTO=0x…` turns on x402 uploads (and, with `SPOOL_SETTLER_KEY`, account top-ups), `SPOOL_TRIALS=off`
+turns off test keys, `SPOOL_HOSTED=off` turns off sign-ups (`SPOOL_HOSTED_FREE_GB`, `SPOOL_HOSTED_USDT_PER_GB_MONTH`
+and `SPOOL_HOSTED_FREE_TOTAL_GB` set the free allowance, the price and a cap on free storage overall),
+`SPOOL_PAUSE_UPLOADS=1` pauses uploads.
 
 ## Tested
 
@@ -230,8 +233,9 @@ pauses uploads.
   against the local store, one and three TapeRelay-compatible servers. The AWS CLI's `mb`, `sync` both ways (re-sync
   uploads nothing), multipart `cp`, `mv`, `rm --recursive` and `rb` work too.
 - **Every push:** `npm test` runs all suites against a fresh local gateway on GitHub (badge at the top): S3
-  compatibility, test-key limits and privacy, share links opened with the official TapeRelay client, the delete bug,
-  and the upload rule's 256 answers.
+  compatibility, test-key limits and privacy, hosted accounts (own buckets only, limits, keys, privacy from the
+  demo key, reports and takedowns), hourly billing and USD₮0 top-ups, share links opened with the official TapeRelay
+  client, the delete bug, and the upload rule's 256 answers.
 - **From your own computer:** `node scripts/stress.mjs` runs a 100 MB upload checked byte for byte, a 200-file
   folder sync with changes and `--delete`, a presigned link, and rclone and restic if installed, against the live
   gateway. Works on Windows, macOS and Linux.
@@ -270,6 +274,10 @@ pauses uploads.
 - Self-hosting, free and open source: `spool serve` on your own circuit, with your own keys.
 - The hosted gateway at spoolhq.xyz on circuit 1421.2.265, X Layer mainnet: the console (also on DeWEB), a read-only
   demo and one-click test keys.
+- Hosted accounts anyone can open in a minute: your own keys and buckets (public or private), 5 GB free, then $0.06
+  per GB a month charged hourly from a balance you top up with your wallet in USD₮0, collected on X Layer before it's
+  credited. Over the limit, uploads stop and nothing is deleted. [Terms](https://spoolhq.xyz/terms), with a form to
+  report a file.
 - MCP for agents, and x402 uploads paid in USD₮0, collected on X Layer before the file is stored.
 - A public, checkable log of every upload decision, with a receipt for each upload.
 - `spool backup`: encrypted, incremental backups of any folder in one command.
@@ -278,7 +286,7 @@ pauses uploads.
 
 | By | Milestone | Measured by |
 |---|---|---|
-| Jan 2027 | Paid hosted accounts: permanent keys and buckets, billed in USDT on X Layer at the prices above | first paying accounts, USDT received on chain |
+| Jan 2027 | 20 paying hosted accounts (sign-up and USDT top-ups are live since Dec 7) | accounts with a balance, USDT received on chain |
 | Feb 2027 | 3 TapeRelay apps storing through Spool (video sites, agents, release pages) | their buckets and traffic on the public decision log |
 | Mar 2027 | `spool backup` as a desktop app for Windows and macOS, nightly by default | weekly active backups |
 | Q2 2027 | Gateways run by other operators on their own circuits, listed and checked on X Layer | independent gateways live |
