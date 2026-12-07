@@ -359,7 +359,7 @@
     <div class="si-ways">
       <div id="hosted-alt" hidden>
         <button class="btn primary trial-btn" type="button" id="hosted-btn">Create a free account</button>
-        <p class="si-note" id="hosted-note">5 GB free. No email, no wallet.</p>
+        <p class="si-note" id="hosted-note">2 GB free. No email, no wallet.</p>
       </div>
       <div id="trial-alt" hidden>
         <button class="btn trial-btn" type="button" id="trial-btn">Get a free test key</button>
@@ -513,7 +513,7 @@
 <dialog id="signup-dialog">
   <form id="signup-form">
     <h2 id="su-title">Create your account</h2>
-    <p class="muted" id="su-intro">You get your own S3 keys for this gateway, and your files are stored on TapeRelay on X Layer. The first 5 GB are free. Past that it's $0.06 per GB a month, paid from a balance you top up in USD₮0. No email, no wallet.</p>
+    <p class="muted" id="su-intro">You get your own S3 keys for this gateway, and your files are stored on TapeRelay on X Layer. The first 2 GB are free. Past that it's $0.06 per GB a month, paid from a balance you top up in USD₮0. No email, no wallet.</p>
     <div id="su-fields">
       <label class="field">Name of your first bucket<input name="bucket" pattern="[a-z0-9][a-z0-9.\-]{1,61}[a-z0-9]" placeholder="my-files" spellcheck="false" autocomplete="off"></label>
       <label class="field">Access<select name="access"><option value="private">Private: encrypted, only you can read it</option><option value="public">Public: anyone with a file's link can view it (videos, sites)</option></select></label>
@@ -528,7 +528,7 @@
   <h2>Your account</h2>
   <dl class="plan" id="acct-plan"></dl>
   <h3>Add to your balance</h3>
-  <p class="muted" id="topup-intro">The first 5 GB are free. Beyond that, storage is $0.06 per GB a month, taken from this balance. Pay from your wallet in USD₮0 on X Layer.</p>
+  <p class="muted" id="topup-intro">The first 2 GB are free. Beyond that, storage is $0.06 per GB a month, taken from this balance. Pay from your wallet in USD₮0 on X Layer.</p>
   <div class="topup-row"><label class="field">Amount in USD₮0<input id="topup-amt" inputmode="decimal" value="5" autocomplete="off"></label><button class="btn primary" id="topup-go">Pay with wallet</button></div>
   <div id="topup-out" aria-live="polite"></div>
   <h3>Keys <button class="add" id="key-new">+ New key</button></h3>
@@ -1511,8 +1511,8 @@
     $('#su-fields input').required = !upgrade;
     $('#su-go').textContent = upgrade ? 'Open my free account' : 'Create account';
     $('#su-intro').textContent = upgrade
-      ? `Your test bucket and everything in it move into a free account that doesn't expire: ${hostedInfo?.freeGB || 5} GB free, then $${hostedInfo?.usdtPerGBMonth ? Number(hostedInfo.usdtPerGBMonth).toFixed(2) : '0.06'} per GB a month from a balance you top up in USD₮0. You get new keys; the test key stops working.`
-      : `You get your own S3 keys for this gateway, and your files are stored on TapeRelay on X Layer. The first ${hostedInfo?.freeGB || 5} GB are free. Past that it's $${hostedInfo?.usdtPerGBMonth ? Number(hostedInfo.usdtPerGBMonth).toFixed(2) : '0.06'} per GB a month, paid from a balance you top up in USD₮0. No email, no wallet.`;
+      ? `Your test bucket and everything in it move into a free account that doesn't expire: ${hostedInfo?.freeGB || 2} GB free, then $${hostedInfo?.usdtPerGBMonth ? Number(hostedInfo.usdtPerGBMonth).toFixed(2) : '0.06'} per GB a month from a balance you top up in USD₮0. You get new keys; the test key stops working.`
+      : `You get your own S3 keys for this gateway, and your files are stored on TapeRelay on X Layer. The first ${hostedInfo?.freeGB || 2} GB are free. Past that it's $${hostedInfo?.usdtPerGBMonth ? Number(hostedInfo.usdtPerGBMonth).toFixed(2) : '0.06'} per GB a month, paid from a balance you top up in USD₮0. No email, no wallet.`;
     $('#signup-dialog').showModal();
   }
   $('#su-cancel').addEventListener('click', () => $('#signup-dialog').close());
@@ -1551,7 +1551,7 @@
   function showAccountKeys(a) {
     const ep = ENDPOINT, b = a.buckets[a.buckets.length - 1];
     $('#keys-title').textContent = 'Your account is ready';
-    $('#keys-intro').textContent = `Your bucket ${b} is ready, with ${a.freeGB || 5} GB free. Use it from this page, or from any S3 tool with these keys. Download them now: the secret is shown only once.`;
+    $('#keys-intro').textContent = `Your bucket ${b} is ready, with ${a.freeGB || 2} GB free. Use it from this page, or from any S3 tool with these keys. Download them now: the secret is shown only once.`;
     $('#k-ep').textContent = ep; $('#k-ak').textContent = a.accessKey; $('#k-sk').textContent = a.secretKey; $('#k-b').textContent = b;
     $('#k-snippet').textContent = `export AWS_ACCESS_KEY_ID=${a.accessKey}\nexport AWS_SECRET_ACCESS_KEY=${a.secretKey}\nexport AWS_ENDPOINT_URL=${ep}\nexport AWS_DEFAULT_REGION=us-east-1\nexport AWS_REQUEST_CHECKSUM_CALCULATION=when_required\n\naws s3 cp ./photo.jpg s3://${b}/\naws s3 ls s3://${b}/`;
     $('#k-download').hidden = false;
@@ -1816,7 +1816,7 @@
     'Keep my files: open a free account': '保留我的文件：开通免费账户',
     'Your account': '你的账户', 'Your files': '你的文件', 'Manage': '管理', 'Reports': '举报',
     'Add to your balance': '充值余额', 'Amount in USD₮0': '金额（USD₮0）', 'Pay with wallet': '用钱包付款',
-    'The first 5 GB are free. Beyond that, storage is $0.06 per GB a month, taken from this balance. Pay from your wallet in USD₮0 on X Layer.': '前 5 GB 免费。超出部分每 GB 每月 $0.06，从这个余额中扣除。用钱包在 X Layer 上支付 USD₮0。', 'free': '免费',
+    'The first 2 GB are free. Beyond that, storage is $0.06 per GB a month, taken from this balance. Pay from your wallet in USD₮0 on X Layer.': '前 2 GB 免费。超出部分每 GB 每月 $0.06，从这个余额中扣除。用钱包在 X Layer 上支付 USD₮0。', 'free': '免费',
     'Keys': '密钥', '+ New key': '+ 新密钥', 'Payments': '付款记录', 'Terms': '条款',
     'Stored': '已存储', 'Free': '免费', 'Balance': '余额', 'This month': '本月', 'Account': '账户',
     'nothing, you are inside the free GB': '无，你还在免费额度内', 'this browser': '这个浏览器', 'Remove': '移除', 'Key removed': '密钥已移除',

@@ -16,12 +16,12 @@ Built for the X Layer TapeOut Accelerate hackathon (OKX Build X Series).
 
 ## For judges
 
-Start with [a free account](https://spoolhq.xyz/console?signup=1) (5 GB, no email, no wallet), or the [read-only demo](https://spoolhq.xyz/console?demo=1).
+Start with [a free account](https://spoolhq.xyz/console?signup=1) (2 GB, no email, no wallet), or the [read-only demo](https://spoolhq.xyz/console?demo=1).
 Everything below is live on X Layer mainnet and can be checked without trusting us.
 
 | Criterion | What Spool brings | Check it |
 |---|---|---|
-| **User value and commercial potential** | OpenYouTape merged Spool as its optional upload route on Dec 7 ([PR #1](https://github.com/xiaozhanyangx/OpenYouTape/pull/1)). Every app that already saves files to Amazon S3 can store them on TapeRelay by changing one URL: the AWS CLI, rclone, restic, Cyberduck, the AWS SDKs. Storj and Filebase built businesses on this same S3 layer. Revenue: self-serve hosted accounts (5 GB free, then $0.06 per GB-month charged hourly from a balance topped up in USD₮0 on X Layer), and AI agents paying per upload | [Who it's for](#who-its-for) · [the first real agent payment](https://www.oklink.com/xlayer/tx/0x1f836196e539d9ace74cffc91021747a873d2af75aeab4d54b76273a43135c60) |
+| **User value and commercial potential** | OpenYouTape merged Spool as its optional upload route on Dec 7 ([PR #1](https://github.com/xiaozhanyangx/OpenYouTape/pull/1)). Every app that already saves files to Amazon S3 can store them on TapeRelay by changing one URL: the AWS CLI, rclone, restic, Cyberduck, the AWS SDKs. Storj and Filebase built businesses on this same S3 layer. Revenue: self-serve hosted accounts (2 GB free, then $0.06 per GB-month charged hourly from a balance topped up in USD₮0 on X Layer), and AI agents paying per upload | [Who it's for](#who-its-for) · [the first real agent payment](https://www.oklink.com/xlayer/tx/0x1f836196e539d9ace74cffc91021747a873d2af75aeab4d54b76273a43135c60) |
 | **Innovation** | The only S3 front door for TapeRelay. Fixes TapeRelay's shared-piece delete bug. Who may upload is decided by a rule taped out as a circuit on X Layer, and every decision Spool makes can be replayed against it in your browser. Agents with no account pay a tenth of a cent with x402, collected on X Layer before the file is stored | [The delete bug, reproduced](test/footgun-dedup-delete.mjs) · [Check every decision](https://spoolhq.xyz/verify) |
 | **Ecosystem integration** | TapeRelay for every file, a TapeOut circuit for the upload rule, TapeKit to read the circuit's records, DeWEB for the console itself, USD₮0 on X Layer for payments | [What Spool uses](#what-spool-uses-from-tapeout-and-x-layer) · [the console on DeWEB](https://1421-2-265.tapekit.org/) |
 | **Product readiness and UX** | Live at spoolhq.xyz: sign up in a minute with no email (your own keys, public or private buckets, top-ups from your wallet, plain-English [terms](https://spoolhq.xyz/terms) and a report form), one-click test keys, one-command encrypted backups, a console in English and Chinese that works on phones, setup guides for each tool, share links that open in TapeRelay's own player. 20/20 checks with the real AWS SDK, all tests run on every push, and a live stress test (100 MB upload, 200-file sync, rclone, restic) | [Docs](https://spoolhq.xyz/docs) · [Tested](#tested) |
@@ -48,7 +48,7 @@ the same TapeRelay file reference, so the player is unchanged (tested with a 19 
 ## Try it in two minutes
 
 1. Open [spoolhq.xyz](https://spoolhq.xyz) and click **Create a free account**. Name a bucket, pick public or private,
-   and you get your own S3 keys on X Layer mainnet: 5 GB free with no time limit, no email, no wallet. (Just looking?
+   and you get your own S3 keys on X Layer mainnet: 2 GB free with no time limit, no email, no wallet. (Just looking?
    **Get a free test key** gives you 100 MiB for 7 days in one click.)
 2. Upload from the console, or from your own tools:
 
@@ -85,7 +85,7 @@ is the business:
 | | Price | |
 |---|---|---|
 | Self-host | $0 | MIT, your own circuit and keys |
-| Hosted, 3 copies | **$0.06 per GB-month** in USDT on X Layer | first 5 GB free, no download fees |
+| Hosted, 3 copies | **$0.06 per GB-month** in USDT on X Layer | first 2 GB free, no download fees |
 | Hosted, 1 copy | $0.02 per GB-month | for data you also keep elsewhere |
 | Agents (x402) | 0.01 USD₮0 per MiB, minimum 0.001 | no account, paid per upload |
 
@@ -275,7 +275,7 @@ and `SPOOL_HOSTED_FREE_TOTAL_GB` set the free allowance, the price and a cap on 
 - Self-hosting, free and open source: `spool serve` on your own circuit, with your own keys.
 - The hosted gateway at spoolhq.xyz on circuit 1421.2.265, X Layer mainnet: the console (also on DeWEB), a read-only
   demo and one-click test keys.
-- Hosted accounts anyone can open in a minute: your own keys and buckets (public or private), 5 GB free, then $0.06
+- Hosted accounts anyone can open in a minute: your own keys and buckets (public or private), 2 GB free, then $0.06
   per GB a month charged hourly from a balance you top up with your wallet in USD₮0, collected on X Layer before it's
   credited. Over the limit, uploads stop and nothing is deleted. [Terms](https://spoolhq.xyz/terms), with a form to
   report a file.
@@ -288,6 +288,7 @@ and `SPOOL_HOSTED_FREE_TOTAL_GB` set the free allowance, the price and a cap on 
 | By | Milestone | Measured by |
 |---|---|---|
 | Jan 2027 | 20 paying hosted accounts (sign-up and USDT top-ups are live since Dec 7) | accounts with a balance, USDT received on chain |
+| Feb 2027 | Hosted storage spread across more circuits, so it grows past TapeRelay's 10 GB per circuit and the free tier goes back up | room left on the gateway, free allowance raised for every account |
 | Feb 2027 | 3 TapeRelay apps storing through Spool (video sites, agents, release pages) | their buckets and traffic on the public decision log |
 | Mar 2027 | `spool backup` as a desktop app for Windows and macOS, nightly by default | weekly active backups |
 | Q2 2027 | Gateways run by other operators on their own circuits, listed and checked on X Layer | independent gateways live |

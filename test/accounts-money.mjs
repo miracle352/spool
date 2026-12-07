@@ -51,6 +51,13 @@ ok('USD₮0 amounts convert both ways with 6 decimals, and bad amounts are refus
   account.balance = '-5';
   assert.equal(acc.limit(account), 5 * GB);
   ok('the limit is the free allowance plus a month of storage the balance pays for, and never less than free');
+
+  account.balance = '0';
+  acc.freeBytes = 8 * GB;
+  assert.equal(acc.limit(account), 8 * GB);
+  acc.freeBytes = 1 * GB;
+  assert.equal(acc.limit(account), 5 * GB);
+  ok('raising the free allowance reaches existing accounts; lowering it never takes away what they signed up with');
 }
 
 // ---------- top-up through the gateway ----------

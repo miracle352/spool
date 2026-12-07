@@ -30,7 +30,7 @@ export class Accounts {
    */
   constructor(catalog, opts = {}) {
     this.catalog = catalog;
-    this.freeBytes = opts.freeBytes ?? 5 * GB;
+    this.freeBytes = opts.freeBytes ?? 2 * GB;
     this.price = toAtomic(opts.pricePerGBMonth ?? '0.06'); // atomic USD₮0 per GB per month
     this.perIp = opts.perIp ?? 3;
     this.max = opts.max ?? 2000;
@@ -46,7 +46,7 @@ export class Accounts {
     if (/^(off|0|false|no)$/i.test(env.SPOOL_HOSTED || '')) return null;
     const num = (v, d) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
     return new Accounts(catalog, {
-      freeBytes: Math.floor(num(env.SPOOL_HOSTED_FREE_GB, 5) * GB),
+      freeBytes: Math.floor(num(env.SPOOL_HOSTED_FREE_GB, 2) * GB),
       pricePerGBMonth: env.SPOOL_HOSTED_USDT_PER_GB_MONTH || '0.06',
       perIp: num(env.SPOOL_HOSTED_PER_IP, 3),
       max: num(env.SPOOL_HOSTED_MAX, 2000),
@@ -92,11 +92,14 @@ export class Accounts {
 
   used(a) { return a.buckets.reduce((n, b) => n + this.catalog.bucketBytes(b), 0); }
 
+  /** An account's free allowance: what it signed up with, or the gateway's current one if that has been raised since. */
+  free(a) { return Math.max(a.freeBytes || 0, this.freeBytes); }
+
   /** What the account may hold right now: the free allowance plus whatever its balance pays for one month. */
   limit(a) {
     const bal = BigInt(a.balance);
     const paid = bal > 0n && this.price > 0n ? Number((bal * BigInt(GB)) / this.price) : 0;
-    return a.freeBytes + paid;
+    return this.free(a) + paid;
   }
 
   reserve(a, bytes) {
@@ -118,7 +121,7 @@ export class Accounts {
 
   freeInUse() {
     let n = 0;
-    for (const a of this.catalog.accounts.values()) n += Math.min(this.used(a), a.freeBytes);
+    for (const a of this.catalog.accounts.values()) n += Math.min(this.used(a), this.free(a));
     return n;
   }
 
@@ -131,7 +134,7 @@ export class Accounts {
     const times = (this.recent.get(ip) || []).filter((t) => now - t < DAY);
     if (times.length >= this.perIp) throw fail(429, 'You already opened accounts today. Use the keys you have, or try again tomorrow.');
     if (this.catalog.accounts.size >= this.max) throw fail(503, 'Sign-ups are full right now. Please try again later.');
-    if (this.freeInUse() + this.freeBytes / 50 > this.freeTotalBytes) throw fail(503, 'Free storage is full right now. Please try again later.');
+    if (this.freeInUse() + this.freeBytes / 20 > this.freeTotalBytes) throw fail(503, 'Free storage is full right now. Please try again later.');
     const buckets = [];
     if (trial) buckets.push(trial.bucket);
     if (bucket) { this.validBucketName(bucket); buckets.push(bucket); }
@@ -192,7 +195,7 @@ export class Accounts {
       const elapsed = now - a.billedAt;
       if (elapsed <= 0) continue;
       a.billedAt = now;
-      const over = Math.max(0, this.used(a) - a.freeBytes);
+      const over = Math.max(0, this.used(a) - this.free(a));
       if (!over) continue;
       // Counted in millionths of a USD₮0 (its smallest unit), with the remainder carried so small charges add up exactly.
       const owed = (over / GB) * Number(this.price) * (elapsed / MONTH) + (a.carry || 0);
@@ -253,7 +256,7 @@ export class Accounts {
       const total = this.used(a) + (this.inflight.get(a.id) || 0) - replaced + (Number.isFinite(incoming) ? incoming : 0);
       return {
         account: true, lengthKnown: Number.isFinite(incoming), incoming, keyActive: true, sizeOk,
-        fitsQuota: sizeOk && total <= limit, ownBucket: true, quota: limit, balance: a.balance, freeBytes: a.freeBytes,
+        fitsQuota: sizeOk && total <= limit, ownBucket: true, quota: limit, balance: a.balance, freeBytes: this.free(a),
       };
     }
     return null;
@@ -263,10 +266,10 @@ export class Accounts {
   view(a, usingKey) {
     this.bill();
     const used = this.used(a);
-    const over = Math.max(0, used - a.freeBytes);
+    const over = Math.max(0, used - this.free(a));
     const monthly = Math.ceil((over / GB) * Number(this.price));
     return {
-      id: a.id, created: a.created, used, freeBytes: a.freeBytes, limit: this.limit(a),
+      id: a.id, created: a.created, used, freeBytes: this.free(a), limit: this.limit(a),
       balance: fromAtomic(a.balance), spent: fromAtomic(a.spent), monthly: fromAtomic(monthly),
       pricePerGBMonth: fromAtomic(this.price), suspended: a.suspended,
       canUpload: used < this.limit(a),
