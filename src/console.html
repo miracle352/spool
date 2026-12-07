@@ -179,7 +179,15 @@
   .topup-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
   .topup-row .field { margin: 0; flex: 0 1 180px; }
   .newkey { margin-top: 10px; }
-  .si-ways .secondary-trial { background: transparent; }
+  .si-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 20px; margin: 18px 0 0; font-size: 14px; }
+  .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--muted); text-decoration: none; cursor: pointer; }
+  .linkish:hover { color: var(--ink); }
+  #signin-form { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .receipt { margin-top: 14px; }
+  .receipt .amount { font-weight: 600; }
+  .receipt a { color: var(--signal); text-decoration: none; font-family: var(--mono); font-size: 13px; }
+  .receipt a:hover, .txlink:hover { text-decoration: underline; }
+  .txlink { color: var(--signal); text-decoration: none; font-family: var(--mono); font-size: 12.5px; }
   .seg { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 4px; }
   .seg label { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 999px; padding: 7px 14px; font-size: 14px; cursor: pointer; }
   .seg label:has(input:checked) { border-color: var(--signal); background: var(--signal-soft); }
@@ -206,8 +214,8 @@
   .rule-line b { color: var(--verified); font-weight: 600; }
   .rule-line b.wait { color: var(--signal); }
   #rule-btn { margin-top: 10px; }
-  #pay-dialog .plan, #account-dialog .plan { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 16px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--deep); font-size: 14px; }
-  #pay-dialog .plan dt, #account-dialog .plan dt { color: var(--muted); } #pay-dialog .plan dd, #account-dialog .plan dd { margin: 0; overflow-wrap: anywhere; }
+  #pay-dialog .plan, #account-dialog .plan, #topup-out .plan { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 16px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--deep); font-size: 14px; }
+  #pay-dialog .plan dt, #account-dialog .plan dt, #topup-out .plan dt { color: var(--muted); } #pay-dialog .plan dd, #account-dialog .plan dd, #topup-out .plan dd { margin: 0; overflow-wrap: anywhere; }
   #account-dialog .plan { margin-top: 10px; }
   #account-dialog { width: min(560px, calc(100vw - 32px)); }
   #pay-dialog .plan a, #topup-out a { color: var(--signal); }
@@ -345,26 +353,23 @@
     <div class="si-ways">
       <div id="hosted-alt" hidden>
         <button class="btn primary trial-btn" type="button" id="hosted-btn">Create a free account</button>
-        <p class="si-note" id="hosted-note">5 GB free, with your own S3 keys. No email, no wallet.</p>
+        <p class="si-note" id="hosted-note">5 GB free. No email, no wallet.</p>
       </div>
       <div id="trial-alt" hidden>
-        <button class="btn primary trial-btn" type="button" id="trial-btn">Get a free test key</button>
-        <p class="si-note">Your own private bucket in one click. No wallet needed.</p>
+        <button class="btn trial-btn" type="button" id="trial-btn">Get a free test key</button>
       </div>
-      <a class="si-opt" id="demo-alt" href="?demo=1" hidden>
-        <svg><use href="#i-eye"/></svg><span><b>Open the read-only demo</b><small>Look around a real bucket</small></span>
-      </a>
-      <a class="si-opt pay-open" id="pay-alt" href="#" hidden>
-        <svg><use href="#i-wallet"/></svg><span><b>Pay for one upload</b><small>With your wallet, in USD₮0 (x402)</small></span>
-      </a>
     </div>
+    <p class="si-links" id="si-links">
+      <button type="button" class="linkish" id="si-keys">I have keys</button>
+      <a class="linkish" id="demo-alt" href="?demo=1" hidden>See the live demo</a>
+      <a class="linkish pay-open" id="pay-alt" href="#" hidden>Pay for one upload</a>
+    </p>
 
+    <p class="muted" id="signin-error" role="alert" style="margin:12px 0 0;text-align:center;color:var(--danger)"></p>
     <form id="signin-form">
-      <p class="si-or"><span>or sign in with S3 keys</span></p>
       <label class="field">Access key ID<input name="ak" autocomplete="username" required spellcheck="false"></label>
       <label class="field">Secret access key<input name="sk" type="password" autocomplete="current-password" required></label>
-      <p class="si-help">Run <span class="mono">spool keys</span> on the server to see them.</p>
-      <p class="muted" id="signin-error" role="alert" style="margin-top:12px;color:var(--danger)"></p>
+      <p class="si-help" id="si-help">Run <span class="mono">spool keys</span> on the server to see them.</p>
       <button class="btn si-signin" type="submit">Sign in</button>
     </form>
   </div>
@@ -517,7 +522,7 @@
   <h2>Your account</h2>
   <dl class="plan" id="acct-plan"></dl>
   <h3>Add to your balance</h3>
-  <p class="muted" id="topup-intro">Pay in USD₮0 on X Layer from your wallet. It goes onto your balance, and storage above your free GB is charged from it a little every hour. Each dollar holds about 16 GB for a month.</p>
+  <p class="muted" id="topup-intro">The first 5 GB are free. Beyond that, storage is $0.06 per GB a month, taken from this balance. Pay from your wallet in USD₮0 on X Layer.</p>
   <div class="topup-row"><label class="field">Amount in USD₮0<input id="topup-amt" inputmode="decimal" value="5" autocomplete="off"></label><button class="btn primary" id="topup-go">Pay with wallet</button></div>
   <div id="topup-out" aria-live="polite"></div>
   <h3>Keys <button class="add" id="key-new">+ New key</button></h3>
@@ -1105,15 +1110,18 @@
     if (!seen) setTimeout(() => { if (tourI < 0) tourStart(); }, 1200);
   }
   fetch(ENDPOINT + '/_spool/public').then((r) => r.json()).then((p) => {
-    if (p.demo) $('#demo-alt').hidden = false; if (p.trials) $('#trial-alt').hidden = false;
+    if (p.demo) $('#demo-alt').hidden = false;
+    // With free accounts open, test keys stay out of the way: only someone who already has one sees it here.
+    if (p.trials && (!p.hosted || savedTrial)) $('#trial-alt').hidden = false;
     if (p.hosted) {
       hostedInfo = p.hosted;
       $('#hosted-alt').hidden = false;
-      $('#hosted-note').textContent = `${p.hosted.freeGB} GB free, with your own S3 keys. No email, no wallet.`;
-      $('#trial-btn').classList.remove('primary'); $('#trial-btn').classList.add('secondary-trial');
+      if (!savedAccount) $('#hosted-note').textContent = `${p.hosted.freeGB} GB free. No email, no wallet.`;
+      $('#si-help').textContent = 'They are in the keys file you downloaded when you made your account.';
+      if (!showKeysForm) $('#signin-form').hidden = true;
       if (params.has('signup') && !savedAccount && !store.get('spool-creds')) openSignup();
     }
-    if (p.x402) { $('#pay-alt').hidden = false; $('#pay-from-connect').hidden = false; pay.x402 = p.x402; }
+    if (p.x402) { $('#pay-from-connect').hidden = false; pay.x402 = p.x402; if (!p.hosted) $('#pay-alt').hidden = false; if (params.has('pay')) $('#pay-alt').click(); }
   }).catch(() => {});
 
 
@@ -1498,6 +1506,8 @@
     $('#signup-dialog').showModal();
   }
   $('#su-cancel').addEventListener('click', () => $('#signup-dialog').close());
+  let showKeysForm = false;
+  $('#si-keys').addEventListener('click', () => { showKeysForm = true; $('#signin-form').hidden = false; $('#si-keys').hidden = true; $('#signin-form input[name=ak]').focus(); });
   $('#hosted-btn').addEventListener('click', () => {
     if (savedAccount) { store.del('spool-signed-out'); signIn(savedAccount.accessKey, savedAccount.secretKey).then(boot, () => { local.del('spool-account'); location.reload(); }); }
     else openSignup();
@@ -1561,11 +1571,9 @@
     let a;
     try { a = await (await s3('GET', '/_spool/account')).json(); } catch (err) { $('#acct-plan').replaceChildren(el('dd', { class: 'bad' }, err.message)); return; }
     $('#acct-plan').replaceChildren(
-      el('dt', {}, 'Stored'), el('dd', {}, `${fmtGB(a.used)} of ${fmtGB(a.limit)} you can hold now`),
-      el('dt', {}, 'Free'), el('dd', {}, fmtGB(a.freeBytes)),
+      el('dt', {}, 'Stored'), el('dd', {}, `${fmtGB(a.used)} of ${fmtGB(a.limit)}`),
       el('dt', {}, 'Balance'), el('dd', {}, usdt(a.balance)),
-      el('dt', {}, 'This month'), el('dd', {}, Number(a.monthly) > 0 ? `about ${usdt(a.monthly)} at your current size` : 'nothing, you are inside the free GB'),
-      el('dt', {}, 'Price'), el('dd', {}, `$${Number(a.pricePerGBMonth).toFixed(2)} per GB a month above the free GB`),
+      el('dt', {}, 'This month'), el('dd', {}, Number(a.monthly) > 0 ? `about ${usdt(a.monthly)}` : 'free'),
       el('dt', {}, 'Account'), el('dd', { class: 'mono' }, a.id));
     $('#acct-keys').replaceChildren(...a.keys.map((k) => el('li', {},
       el('span', { class: 'grow mono' }, k.accessKey), el('small', {}, k.current ? 'this browser' : (k.label || new Date(k.created).toLocaleDateString())),
@@ -1574,7 +1582,7 @@
       } } }, 'Remove'))));
     $('#acct-topups').replaceChildren(...(a.topups.length ? [...a.topups].reverse().map((t) => el('li', {},
       el('span', { class: 'grow' }, `${usdt(t.amount)} from ${shortA(t.payer)}`), el('small', {}, new Date(t.t).toLocaleDateString()),
-      t.transaction ? el('a', { class: 'btn small', href: 'https://www.oklink.com/xlayer/tx/' + t.transaction, target: '_blank', rel: 'noopener' }, 'On X Layer') : null))
+      t.transaction ? el('a', { class: 'txlink', href: 'https://www.oklink.com/xlayer/tx/' + t.transaction, target: '_blank', rel: 'noopener', title: t.transaction }, shortA(t.transaction)) : null))
       : [el('li', { class: 'muted' }, 'No payments yet.')]));
     const open = !!state.status?.topups;
     $('#topup-go').disabled = !open;
@@ -1630,8 +1638,10 @@
       r = await call({ 'X-PAYMENT': b64json({ x402Version: 2, scheme: 'exact', network: q.network, payload: { signature, authorization } }) });
       j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || `Top-up failed (${r.status})`);
-      out(el('p', { class: 'ok' }, `Paid on X Layer. Your balance is now ${usdt(j.balance)}. `,
-        el('a', { href: 'https://www.oklink.com/xlayer/tx/' + j.transaction, target: '_blank', rel: 'noopener' }, 'See the transaction')));
+      out(el('dl', { class: 'plan receipt' },
+        el('dt', {}, 'Added'), el('dd', { class: 'amount' }, usd(q.amount)),
+        el('dt', {}, 'Balance'), el('dd', {}, usdt(j.balance)),
+        el('dt', {}, 'Paid on'), el('dd', {}, el('a', { href: 'https://www.oklink.com/xlayer/tx/' + j.transaction, target: '_blank', rel: 'noopener', title: j.transaction }, `X Layer, ${shortA(j.transaction)}`))));
       toast('Balance topped up');
       renderAccount(); loadStatus().catch(() => {});
     } catch (err) {
@@ -1784,7 +1794,9 @@
     'Use your own tools': '用你自己的工具',
     'Copy ready-made settings for the AWS CLI, rclone, boto3, the JavaScript SDK or restic.': '复制 AWS CLI、rclone、boto3、JavaScript SDK 或 restic 的现成配置。',
     'Those keys do not match this gateway. Check them with `spool keys`.': '这些密钥和这个网关不匹配。请用 `spool keys` 核对。',
-    'Create a free account': '创建免费账户', 'Continue with your account': '继续使用你的账户',
+    'Create a free account': '创建免费账户', 'I have keys': '我有密钥', 'See the live demo': '看看在线演示',
+    'They are in the keys file you downloaded when you made your account.': '就在你开通账户时下载的密钥文件里。',
+    'Added': '充值', 'Paid on': '付款于', 'Continue with your account': '继续使用你的账户',
     'Create your account': '创建你的账户', 'Keep your files': '保留你的文件', 'Open my free account': '开通我的免费账户', 'Create account': '创建账户',
     'Name of your first bucket': '第一个桶的名字',
     'Private: encrypted, only you can read it': '私有：加密，只有你能读取',
@@ -1794,7 +1806,7 @@
     'Keep my files: open a free account': '保留我的文件：开通免费账户',
     'Your account': '你的账户', 'Your files': '你的文件', 'Manage': '管理', 'Reports': '举报',
     'Add to your balance': '充值余额', 'Amount in USD₮0': '金额（USD₮0）', 'Pay with wallet': '用钱包付款',
-    'Pay in USD₮0 on X Layer from your wallet. It goes onto your balance, and storage above your free GB is charged from it a little every hour. Each dollar holds about 16 GB for a month.': '用钱包在 X Layer 上支付 USD₮0。钱会进入你的余额，超出免费额度的存储每小时从中扣一点。每 1 美元大约可存 16 GB 一个月。',
+    'The first 5 GB are free. Beyond that, storage is $0.06 per GB a month, taken from this balance. Pay from your wallet in USD₮0 on X Layer.': '前 5 GB 免费。超出部分每 GB 每月 $0.06，从这个余额中扣除。用钱包在 X Layer 上支付 USD₮0。', 'free': '免费',
     'Keys': '密钥', '+ New key': '+ 新密钥', 'Payments': '付款记录', 'Terms': '条款',
     'Stored': '已存储', 'Free': '免费', 'Balance': '余额', 'This month': '本月', 'Account': '账户',
     'nothing, you are inside the free GB': '无，你还在免费额度内', 'this browser': '这个浏览器', 'Remove': '移除', 'Key removed': '密钥已移除',
@@ -1809,7 +1821,8 @@
   };
   const ago = (s) => s.replace(/just now/g, '刚刚').replace(/(\d+) min ago/g, '$1 分钟前').replace(/(\d+) h ago/g, '$1 小时前');
   const P = [
-    [/^(\d+) GB free, with your own S3 keys\. No email, no wallet\.$/, (m) => `${m[1]} GB 免费，拥有你自己的 S3 密钥。不需要邮箱，也不需要钱包。`],
+    [/^(\d+) GB free\. No email, no wallet\.$/, (m) => `${m[1]} GB 免费。不需要邮箱，也不需要钱包。`],
+    [/^X Layer, (0x\S+)$/, (m) => `X Layer，${m[1]}`],
     [/^You have an account in this browser \((.*)\)\.$/, (m) => `这个浏览器里有你的账户（${m[1]}）。`],
     [/^You get your own S3 keys for this gateway, and your files are stored on TapeRelay on X Layer\. The first (\d+) GB are free\. Past that it's \$([\d.]+) per GB a month, paid from a balance you top up in USD₮0\. No email, no wallet\.$/, (m) => `你会得到这个网关的专属 S3 密钥，文件存储在 X Layer 上的 TapeRelay。前 ${m[1]} GB 免费，超出部分每 GB 每月 $${m[2]}，从你用 USD₮0 充值的余额中扣除。不需要邮箱，也不需要钱包。`],
     [/^Your test bucket and everything in it move into a free account that doesn't expire: (\d+) GB free, then \$([\d.]+) per GB a month from a balance you top up in USD₮0\. You get new keys; the test key stops working\.$/, (m) => `你的测试桶和里面的所有文件会转入一个不会过期的免费账户：${m[1]} GB 免费，超出后每 GB 每月 $${m[2]}，从你用 USD₮0 充值的余额中扣除。你会拿到新密钥，测试密钥随之失效。`],
@@ -1817,7 +1830,7 @@
     [/^(.+) free plus what your balance \((.+)\) holds for a month\.$/, (m) => `${m[1]} 免费，加上你的余额（${m[2]}）可存一个月的容量。`],
     [/^(.+) free\. Top up to store more\.$/, (m) => `${m[1]} 免费。充值即可存更多。`],
     [/^(.+) of (.+) you can hold now$/, (m) => `${m[1]} / 当前可存 ${m[2]}`],
-    [/^about (.+) at your current size$/, (m) => `按当前大小约 ${m[1]}`],
+    [/^about (.+)$/, (m) => `约 ${m[1]}`],
     [/^\$([\d.]+) per GB a month above the free GB$/, (m) => `超出免费额度后每 GB 每月 $${m[1]}`],
     [/^(.+) from (0x\S+)$/, (m) => `${m[1]}，来自 ${m[2]}`],
     [/^Sign the (.+) payment in your wallet\. It costs you no gas\.$/, (m) => `请在钱包里签署 ${m[1]} 的付款。你不需要支付 Gas。`],
