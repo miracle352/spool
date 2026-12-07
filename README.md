@@ -21,7 +21,7 @@ Everything below is live on X Layer mainnet and can be checked without trusting 
 
 | Criterion | What Spool brings | Check it |
 |---|---|---|
-| **User value and commercial potential** | OpenYouTape is adding Spool as an upload route ([PR #1](https://github.com/xiaozhanyangx/OpenYouTape/pull/1)). Every app that already saves files to Amazon S3 can store them on TapeRelay by changing one URL: the AWS CLI, rclone, restic, Cyberduck, the AWS SDKs. Storj and Filebase built businesses on this same S3 layer. Revenue: self-serve hosted accounts (5 GB free, then $0.06 per GB-month charged hourly from a balance topped up in USD₮0 on X Layer), and AI agents paying per upload | [Who it's for](#who-its-for) · [the first real agent payment](https://www.oklink.com/xlayer/tx/0x1f836196e539d9ace74cffc91021747a873d2af75aeab4d54b76273a43135c60) |
+| **User value and commercial potential** | OpenYouTape merged Spool as its optional upload route on Dec 7 ([PR #1](https://github.com/xiaozhanyangx/OpenYouTape/pull/1)). Every app that already saves files to Amazon S3 can store them on TapeRelay by changing one URL: the AWS CLI, rclone, restic, Cyberduck, the AWS SDKs. Storj and Filebase built businesses on this same S3 layer. Revenue: self-serve hosted accounts (5 GB free, then $0.06 per GB-month charged hourly from a balance topped up in USD₮0 on X Layer), and AI agents paying per upload | [Who it's for](#who-its-for) · [the first real agent payment](https://www.oklink.com/xlayer/tx/0x1f836196e539d9ace74cffc91021747a873d2af75aeab4d54b76273a43135c60) |
 | **Innovation** | The only S3 front door for TapeRelay. Fixes TapeRelay's shared-piece delete bug. Who may upload is decided by a rule taped out as a circuit on X Layer, and every decision Spool makes can be replayed against it in your browser. Agents with no account pay a tenth of a cent with x402, collected on X Layer before the file is stored | [The delete bug, reproduced](test/footgun-dedup-delete.mjs) · [Check every decision](https://spoolhq.xyz/verify) |
 | **Ecosystem integration** | TapeRelay for every file, a TapeOut circuit for the upload rule, TapeKit to read the circuit's records, DeWEB for the console itself, USD₮0 on X Layer for payments | [What Spool uses](#what-spool-uses-from-tapeout-and-x-layer) · [the console on DeWEB](https://1421-2-265.tapekit.org/) |
 | **Product readiness and UX** | Live at spoolhq.xyz: sign up in a minute with no email (your own keys, public or private buckets, top-ups from your wallet, plain-English [terms](https://spoolhq.xyz/terms) and a report form), one-click test keys, one-command encrypted backups, a console in English and Chinese that works on phones, setup guides for each tool, share links that open in TapeRelay's own player. 20/20 checks with the real AWS SDK, all tests run on every push, and a live stress test (100 MB upload, 200-file sync, rclone, restic) | [Docs](https://spoolhq.xyz/docs) · [Tested](#tested) |
@@ -34,14 +34,15 @@ the rule would be visible to everyone.
 
 ## Who's using it
 
-**OpenYouTape** ([YouTape](https://x.com/xiaozhanyangx), the open-source video site on DeWEB and TapeRelay) is adding Spool as
-an optional upload route: [xiaozhanyangx/OpenYouTape#1](https://github.com/xiaozhanyangx/OpenYouTape/pull/1). Its
-builder, after trying Spool:
+**OpenYouTape** ([YouTape](https://x.com/xiaozhanyangx), the open-source video site on DeWEB and TapeRelay) merged Spool
+as an optional upload route on December 7: [xiaozhanyangx/OpenYouTape#1](https://github.com/xiaozhanyangx/OpenYouTape/pull/1),
+followed by its own docs for the route. Its builder, after trying Spool:
 
 > "It's a fantastic gateway. [...] your tool solves a number of those issues."
 > — [@xiaozhanyangx](https://x.com/xiaozhanyangx), builder of OpenYouTape
 
-The PR keeps OpenYouTape's own upload as the default. With Spool on, videos go up through the S3 API and come back as
+The route keeps OpenYouTape's own upload as the default. A YouTape site turns it on with a free hosted account and a
+public bucket. With Spool on, videos go up through the S3 API and come back as
 the same TapeRelay file reference, so the player is unchanged (tested with a 19 MiB upload read back the player's way).
 
 ## Try it in two minutes
