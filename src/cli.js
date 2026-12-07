@@ -149,6 +149,9 @@ if (spool.accounts) {
   // Storage above the free allowance is charged from each account's balance, a little every hour.
   setInterval(() => spool.accounts.bill(), 60 * 60_000).unref();
 }
+// Watch how full the circuit is on each TapeRelay server, so uploads stop cleanly before a server runs out of space.
+spool.refreshCapacity();
+setInterval(() => spool.refreshCapacity(), 2 * 60_000).unref();
 const { X402 } = await import('./x402.js');
 spool.x402 = X402.fromEnv(dataDir);
 if (spool.x402) {

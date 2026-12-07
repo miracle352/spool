@@ -115,6 +115,27 @@ ok('USD₮0 amounts convert both ways with 6 decimals, and bad amounts are refus
   assert.equal(after.balance, '2.000000');
   ok('if the payment can\'t be collected on chain, nothing is credited');
 
+  // ---------- a full circuit ----------
+  const MiB = 1 << 20;
+  spool.backend.usage = async () => ({ relay1: { used: 10 * MiB, quota: 10 * MiB + 300 * MiB }, relay2: { used: 0, quota: 5 * GB } });
+  await spool.refreshCapacity();
+  assert.equal(spool.roomLeft(), 300 * MiB - 256 * MiB);
+  const put = (key, bytes) => { const path = `/paying/${key}`; const h = c.sign('PUT', path, '', { 'content-length': String(bytes) }); return fetch(endpoint + path, { method: 'PUT', headers: h, body: Buffer.alloc(bytes) }); };
+  r = await put('small.bin', 10 * MiB);
+  assert.equal(r.status, 200);
+  r = await put('too-big.bin', 40 * MiB);
+  assert.equal(r.status, 507);
+  assert.match(await r.text(), /storage is full right now/);
+  ok('uploads stop with a clear message before the fullest server runs out, counting what was just stored');
+
+  r = await fetch(endpoint + '/_spool/signup', { method: 'POST', body: JSON.stringify({ bucket: 'late-comer', terms: true }) });
+  assert.equal(r.status, 503);
+  spool.backend.usage = async () => ({ relay1: { used: 0, quota: 50 * GB } });
+  await spool.refreshCapacity();
+  r = await put('too-big.bin', 40 * MiB);
+  assert.equal(r.status, 200);
+  ok('sign-ups pause while space is short, and everything resumes once more space is bought');
+
   await spool.close();
 }
 console.log(`\n${n} passed`);

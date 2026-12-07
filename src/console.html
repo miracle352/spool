@@ -757,6 +757,7 @@
       el('dt', {}, 'Objects'), el('dd', {}, c.objects.toLocaleString()),
       el('dt', {}, 'Data'), el('dd', {}, fmtBytes(c.bytes)),
       el('dt', {}, 'Stored pieces'), el('dd', {}, c.storedObjects.toLocaleString()),
+      ...(s.capacity ? [el('dt', {}, 'Room left'), el('dd', {}, fmtBytes(s.capacity.left))] : []),
       ...(Object.entries(s.usage || {}).filter(([, u]) => u && typeof u.used === 'number').flatMap(([srv, u]) => [
         el('dt', { title: srv }, srv.split('.')[0]), el('dd', {}, `${fmtBytes(u.used)} used`)])),
     );
@@ -805,6 +806,7 @@
       case 'account': return ev.upgraded ? `Kept the test bucket ${ev.bucket} in a new account` : `Opened an account with the bucket ${ev.bucket}`;
       case 'topup': return `Added ${(Number(ev.amount) / 1e6).toLocaleString(undefined, { maximumFractionDigits: 6 })} USD₮0 to an account balance`;
       case 'report': return 'Someone reported a public file';
+      case 'full': return `Refused an upload of ${fmtBytes(ev.size)}: storage is full`;
       case 'takedown': return `Took down ${ev.objects} file${ev.objects === 1 ? '' : 's'} in ${ev.bucket}`;
       case 'share': return `Made a TapeRelay share link for ${where}`;
       case 'repair': return ev.objects ? `Repaired ${ev.objects} missing pieces across ${ev.bucket}` : `Repaired copies of ${where}`;
@@ -1824,7 +1826,7 @@
     'Your account is ready': '你的账户已就绪', 'Download keys': '下载密钥',
     'Save this secret now. It is shown only once.': '请现在保存这个私密密钥，它只显示一次。',
     'This account is suspended.': '这个账户已被暂停。', 'Full: new uploads are paused. Top up or delete something.': '已满：新的上传已暂停。请充值或删除一些文件。',
-    'Take down': '下架', 'Taken down': '已下架', 'Someone reported a public file': '有人举报了一个公开文件',
+    'Room left': '剩余空间', 'Take down': '下架', 'Taken down': '已下架', 'Someone reported a public file': '有人举报了一个公开文件',
     'Your keys can only use your own buckets.': '你的密钥只能使用你自己的桶。',
   };
   const ago = (s) => s.replace(/just now/g, '刚刚').replace(/(\d+) min ago/g, '$1 分钟前').replace(/(\d+) h ago/g, '$1 小时前');
@@ -1847,6 +1849,7 @@
     [/^Opened an account with the bucket (.+)$/, (m) => `开通了账户，桶为 ${m[1]}`],
     [/^Kept the test bucket (.+) in a new account$/, (m) => `把测试桶 ${m[1]} 保留到了新账户里`],
     [/^Added (.+) USD₮0 to an account balance$/, (m) => `为一个账户充值了 ${m[1]} USD₮0`],
+    [/^Refused an upload of (.+): storage is full$/, (m) => `拒绝了一次 ${m[1]} 的上传：存储已满`],
     [/^Took down (\d+) files? in (.+)$/, (m) => `下架了 ${m[2]} 中的 ${m[1]} 个文件`],
     [/^(.+) used$/, (m) => `已用 ${m[1]}`],
     [/^, (\d+) TapeRelay servers?$/, (m) => `，${m[1]} 台 TapeRelay 服务器`],

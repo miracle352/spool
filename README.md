@@ -297,6 +297,9 @@ and `SPOOL_HOSTED_FREE_TOTAL_GB` set the free allowance, the price and a cap on 
 - On a hosted gateway, the operator holds your developer key and the master key, so it can read private buckets. Run
   Spool yourself, or encrypt before upload (`spool backup` and restic do), to keep them private from us. Details:
   [SECURITY.md](SECURITY.md).
+- Hosted storage is limited by the TapeRelay space bought for the gateway's circuit. Spool reads each server's quota
+  every two minutes and pauses new uploads and sign-ups before any server is full, with a clear message; stored files
+  stay readable.
 - TapeRelay is in its test period (client 0.x). Spool pins the client version and keeps all TapeRelay calls in one
   backend file.
 - TapeRelay's servers are run by the TapeOut team today; third-party operators aren't open yet.

@@ -16,6 +16,9 @@ import { toAtomic, fromAtomic } from './accounts.js';
 const BUCKET_RE = /^(?!\d+\.\d+\.\d+\.\d+$)(?!xn--)[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 const PASSTHROUGH_HEADERS = ['cache-control', 'content-disposition', 'content-encoding', 'content-language', 'expires'];
 const KEEPALIVE_MS = 10_000;
+// Room kept free on every TapeRelay server: uploads from test keys, accounts and agents stop before a server is full,
+// so the owner's own writes (catalog backups, repairs) always fit.
+const CAPACITY_MARGIN = 256 * 1024 * 1024;
 
 export class S3Error extends Error {
   constructor(code, message, status = 400, extra = {}) { super(message); this.code = code; this.status = status; this.extra = extra; }
@@ -213,6 +216,7 @@ export class Spool {
       if (this.readOnlyKeys?.has(auth.accessKey) && req.method !== 'GET' && req.method !== 'HEAD') {
         throw new S3Error('AccessDenied', 'This is a read-only demo key: it can browse and download, but not upload or delete.', 403);
       }
+      if (req.method === 'PUT' && key && (trial || account) && facts?.incoming > 0) this.checkRoom(facts.incoming);
       if (req.method === 'PUT' && key) {
         // Every upload goes through Spool's upload rule (and its circuit on X Layer, once taped out).
         const d = this.enforceRule({
@@ -598,6 +602,7 @@ export class Spool {
     if (payment.payer?.toLowerCase() === String(this.x402.payTo).toLowerCase()) {
       return send(402, this.x402.challenge(resource, len, 'this wallet is the one being paid; pay from a different wallet'));
     }
+    try { this.checkRoom(len); } catch (e) { return send(e.status, { error: e.message }); }
     let decision;
     try {
       decision = this.enforceRule({ owner: false, testKey: false, agentPaid: true, keyActive: false, fitsQuota: false, sizeOk: len <= 100 * 1024 * 1024, ownBucket: bucket === this.x402.bucket, paused: this.uploadsPaused });
@@ -922,6 +927,40 @@ export class Spool {
   }
 
 
+  // ---------- storage capacity ----------
+  /** Ask every TapeRelay server what this circuit uses and may use, and keep the smallest headroom. */
+  async refreshCapacity() {
+    try {
+      const v = await this.backend.usage?.();
+      if (!v) return;
+      this.usageCache = { at: Date.now(), value: v };
+      let head = Infinity;
+      for (const u of Object.values(v)) {
+        if (!u || typeof u.used !== 'number') continue;
+        // Whichever is larger of the reported quota and the free allowance, so a misread never blocks uploads early.
+        const free = typeof u.free === 'number' ? u.free : typeof u.free?.bytes === 'number' ? u.free.bytes : 0;
+        const limit = Math.max(typeof u.quota === 'number' ? u.quota : 0, free);
+        if (limit > 0) head = Math.min(head, limit - u.used);
+      }
+      this.capacity = Number.isFinite(head) ? { headroom: head, at: Date.now(), since: 0 } : null;
+    } catch { /* keep the last reading */ }
+  }
+
+  /** Bytes that still fit on every server, less the margin. Infinity when the servers don't report a quota. */
+  roomLeft() {
+    if (!this.capacity) return Infinity;
+    return this.capacity.headroom - this.capacity.since - CAPACITY_MARGIN;
+  }
+
+  /** Refuse an upload that would fill the circuit, instead of letting it fail halfway on TapeRelay. */
+  checkRoom(bytes) {
+    if (bytes > this.roomLeft()) {
+      this.note('full', { size: bytes });
+      throw new S3Error('InsufficientStorage', 'Spool\'s storage is full right now, so new uploads are paused while more space is added. Everything already stored is safe and can still be read. Please try again later.', 507);
+    }
+    if (this.capacity) this.capacity.since += bytes; // counted until the next reading from the servers
+  }
+
   /** Money and new accounts are backed up to TapeRelay right away, not on the next minute's checkpoint. */
   backupSoon() {
     if (!this.checkpoints) return;
@@ -945,6 +984,7 @@ export class Spool {
     if (!this.accounts) return this.sendJson(res, 404, { error: 'Hosted accounts are turned off on this gateway.' });
     const body = await this.jsonBody(req);
     if (body.terms !== true) return this.sendJson(res, 400, { error: 'Please accept the terms first.' });
+    if (this.roomLeft() < 2 ** 30) return this.sendJson(res, 503, { error: 'Sign-ups are paused for a little while as more storage is added. Please try again later.' });
     try {
       const a = this.accounts.create(this.clientIp(req), { bucket: String(body.bucket || '').trim().toLowerCase(), public: body.public === true });
       this.note('account', { bucket: a.buckets[0] });
@@ -1189,7 +1229,7 @@ export class Spool {
         const first = !this.usageCache;
         this.usageCache ??= { at: 0, value: {} };
         this.usageCache.at = now;
-        const p = this.backend.usage().then((v) => { this.usageCache.value = v; }, () => {});
+        const p = this.refreshCapacity();
         if (first) await Promise.race([p, new Promise((r) => setTimeout(r, 3000))]);
       }
       const usage = this.usageCache.value;
@@ -1225,7 +1265,7 @@ export class Spool {
         checkpoint: this.checkpoints ? { latest: this.checkpoints.latest(), restoredFrom: this.checkpoints.restoredFrom, error: this.checkpoints.lastError } : null,
         keeper: this.keeper ? this.keeper.last : null,
         buckets: [...this.catalog.buckets.entries()].filter(([n]) => !(ro && this.isScopedBucket(n))).map(([n, b]) => ({ name: n, policy: b.policy, objects: b.objects.size, account: ro ? undefined : this.accounts?.ownerOf(n)?.id })),
-        ...(isOwner ? { owner: true, accounts: this.accounts ? { count: this.catalog.accounts.size, stored: [...this.catalog.accounts.values()].reduce((n, a) => n + this.accounts.used(a), 0), topups: [...this.catalog.accounts.values()].reduce((n, a) => n + a.topups.length, 0) } : null, reports: this.catalog.reports.slice(-20).reverse() } : {}),
+        ...(isOwner ? { owner: true, capacity: this.capacity ? { left: Math.max(0, this.roomLeft()), at: this.capacity.at } : null, accounts: this.accounts ? { count: this.catalog.accounts.size, stored: [...this.catalog.accounts.values()].reduce((n, a) => n + this.accounts.used(a), 0), topups: [...this.catalog.accounts.values()].reduce((n, a) => n + a.topups.length, 0) } : null, reports: this.catalog.reports.slice(-20).reverse() } : {}),
       });
     }
     return send(404, { error: 'not found' });
