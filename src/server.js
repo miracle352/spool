@@ -11,6 +11,7 @@ import { verifyRequest, AuthError } from './sigv4.js';
 import { decodeBody, checkDigests, readSmallBody, BodyError } from './body.js';
 import { doc, el, blocks, text, isoDate, httpDate } from './xml.js';
 import { seal, unseal, cipherRange } from './sealed.js';
+import { toAtomic, fromAtomic } from './accounts.js';
 
 const BUCKET_RE = /^(?!\d+\.\d+\.\d+\.\d+$)(?!xn--)[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 const PASSTHROUGH_HEADERS = ['cache-control', 'content-disposition', 'content-encoding', 'content-language', 'expires'];
@@ -181,6 +182,9 @@ export class Spool {
         res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }); return res.end(svg);
       }
       if (rawPath === '/_spool/trial' && req.method === 'POST') return this.createTrial(req, res);
+      if (rawPath === '/_spool/signup' && req.method === 'POST') return await this.signup(req, res);
+      if (rawPath === '/_spool/report' && req.method === 'POST') return await this.report(req, res);
+      if (req.method === 'GET' && !signed && (rawPath === '/terms' || rawPath === '/terms/')) return await this.staticPage(res, 'terms.html');
       if (rawPath.startsWith('/_spool/')) return await this.api(req, res, rawPath, rawQuery);
       let vhost;
       ({ bucket, key, vhost } = this.route(req, rawPath));
@@ -193,13 +197,18 @@ export class Spool {
         (ak) => this.lookupSecret(ak));
       const query = new URLSearchParams(rawQuery);
       const trial = this.trials?.get(auth.accessKey) || null;
-      if (bucket && this.readOnlyKeys?.has(auth.accessKey) && this.isTrialBucket(bucket)) {
+      const account = trial ? null : this.accounts?.byKey(auth.accessKey) || null;
+      if (bucket && this.readOnlyKeys?.has(auth.accessKey) && this.isScopedBucket(bucket)) {
         throw new S3Error('NoSuchBucket', 'The specified bucket does not exist', 404);
       }
       let facts = null;
+      const makeError = (c, m, st) => new S3Error(c, m, st);
       if (trial) {
-        facts = this.trials.check(trial, { method: req.method, bucket, key, query, headers: req.headers, makeError: (c, m, st) => new S3Error(c, m, st) });
+        facts = this.trials.check(trial, { method: req.method, bucket, key, query, headers: req.headers, makeError });
         auth.trial = trial;
+      } else if (account) {
+        facts = this.accounts.check(account, { method: req.method, bucket, key, query, headers: req.headers, makeError });
+        auth.account = account;
       }
       if (this.readOnlyKeys?.has(auth.accessKey) && req.method !== 'GET' && req.method !== 'HEAD') {
         throw new S3Error('AccessDenied', 'This is a read-only demo key: it can browse and download, but not upload or delete.', 403);
@@ -207,13 +216,15 @@ export class Spool {
       if (req.method === 'PUT' && key) {
         // Every upload goes through Spool's upload rule (and its circuit on X Layer, once taped out).
         const d = this.enforceRule({
-          owner: !trial, testKey: !!trial, agentPaid: false,
+          // A hosted account's key is a scoped key, like a test key: its own buckets, up to its limit.
+          owner: !trial && !account, testKey: !!trial || !!account, agentPaid: false,
           keyActive: !!facts?.keyActive, fitsQuota: !!facts?.fitsQuota, sizeOk: !!facts?.sizeOk, ownBucket: !!facts?.ownBucket,
           paused: this.uploadsPaused,
         }, facts);
         this.receiptHeaders(res, d.entry);
         // Hold the test key's quota for this upload until it finishes (parallel parts would each see the old total).
         if (trial && facts?.incoming > 0) release = this.trials.reserve(trial.bucket, facts.incoming);
+        if (account && facts?.incoming > 0) release = this.accounts.reserve(account, facts.incoming);
       }
       await this.dispatch(req, res, { bucket, key, query, auth });
     } catch (e) {
@@ -305,9 +316,9 @@ export class Spool {
 
   // ---------- buckets ----------
   listBuckets(res, ctx = {}) {
-    const only = ctx.auth?.trial?.bucket;
-    const hideTrials = this.readOnlyKeys?.has(ctx.auth?.accessKey);
-    const buckets = [...this.catalog.buckets.entries()].filter(([name]) => (!only || name === only) && !(hideTrials && this.isTrialBucket(name))).sort(([a], [b]) => (a < b ? -1 : 1))
+    const only = ctx.auth?.trial ? [ctx.auth.trial.bucket] : ctx.auth?.account ? ctx.auth.account.buckets : null;
+    const hideScoped = this.readOnlyKeys?.has(ctx.auth?.accessKey);
+    const buckets = [...this.catalog.buckets.entries()].filter(([name]) => (!only || only.includes(name)) && !(hideScoped && this.isScopedBucket(name))).sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([name, b]) => el('Bucket', [el('Name', name), el('CreationDate', isoDate(b.created))]));
     this.sendXml(res, 200, doc('ListAllMyBucketsResult', [this.ownerXml(), el('Buckets', buckets)]));
   }
@@ -319,7 +330,8 @@ export class Spool {
       `<Grant><Grantee xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="CanonicalUser"><ID>spool</ID><DisplayName>spool</DisplayName></Grantee><Permission>FULL_CONTROL</Permission></Grant>`])]);
   }
 
-  async createBucket(req, res, { bucket }) {
+  async createBucket(req, res, ctx) {
+    const { bucket } = ctx;
     await readSmallBody(req, null, 64 * 1024).catch(() => {});
     if (!BUCKET_RE.test(bucket) || bucket.includes('..')) throw new S3Error('InvalidBucketName', 'The specified bucket is not valid.');
     const acl = req.headers['x-amz-acl'] || '';
@@ -327,6 +339,7 @@ export class Spool {
     if (!this.catalog.createBucket(bucket, policy)) {
       throw new S3Error('BucketAlreadyOwnedByYou', 'Your previous request to create the named bucket succeeded and you already own it.', 409);
     }
+    if (ctx.auth?.account) this.accounts.addBucket(ctx.auth.account, bucket);
     this.note('create-bucket', { bucket, policy });
     res.writeHead(200, { Location: '/' + bucket });
     res.end();
@@ -336,6 +349,8 @@ export class Spool {
     const b = this.needBucket(bucket);
     if (b.objects.size) throw new S3Error('BucketNotEmpty', 'The bucket you tried to delete is not empty', 409);
     this.catalog.deleteBucket(bucket);
+    const owner = this.accounts?.ownerOf(bucket);
+    if (owner) this.accounts.removeBucket(owner, bucket);
     this.note('delete-bucket', { bucket });
     res.writeHead(204); res.end();
   }
@@ -773,6 +788,10 @@ export class Spool {
     s.denied++;
     if (bits.paused) throw new S3Error('AccessDenied', 'Uploads are paused on this gateway for now.', 503);
     if (d.mirror && d.circuit === false) throw new S3Error('AccessDenied', 'The upload rule on X Layer refused this upload.', 403);
+    if (facts?.account) {
+      if (!facts.lengthKnown || !bits.sizeOk) throw new S3Error(facts.lengthKnown ? 'EntityTooLarge' : 'MissingContentLength', facts.lengthKnown ? 'One upload can be up to 5 GB. Use a multipart upload for bigger files.' : 'Uploads need a Content-Length.', facts.lengthKnown ? 400 : 411);
+      if (!bits.fitsQuota) throw new S3Error('QuotaExceeded', `Your account is full: ${(facts.freeBytes / 2 ** 30).toFixed(0)} GB are free, and your balance (${fromAtomic(facts.balance)} USD₮0) covers the rest. Top up in the console, or delete something.`, 403);
+    }
     if (bits.testKey && !bits.keyActive) throw new S3Error('AccessDenied', 'This test key has expired. Get a new one at the website.', 403);
     if (bits.testKey && facts && !facts.lengthKnown) throw new S3Error('MissingContentLength', 'Uploads with a test key need a Content-Length.', 411);
     if (bits.testKey && !bits.fitsQuota) throw new S3Error('QuotaExceeded', `This test key holds up to ${Math.round((facts?.quota || 0) / (1 << 20))} MiB. Delete something first.`, 403);
@@ -799,12 +818,6 @@ export class Spool {
     return { ...this.policy.describe(), record: this.catalog.policy || null, paused: !!this.uploadsPaused, decisions: this.ruleStats || { decided: 0, allowed: 0, denied: 0, byCircuit: 0, disagreements: 0 } };
   }
 
-  sendJson(res, status, obj) {
-    const b = Buffer.from(JSON.stringify(obj));
-    res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': b.length, 'Cache-Control': 'no-store' });
-    res.end(b);
-  }
-
   /** Buckets that belong to self-serve test keys: private to their key and the owner, hidden from the public demo key. */
   isTrialBucket(name) {
     if (!name) return false;
@@ -812,7 +825,10 @@ export class Spool {
     return /^trial-[0-9a-f]{8}$/.test(name);
   }
 
-  lookupSecret(ak) { return this.credentials.get(ak) ?? this.trials?.secret(ak) ?? null; }
+  /** Buckets that belong to a test key or a hosted account: hidden from the public read-only demo key. */
+  isScopedBucket(name) { return this.isTrialBucket(name) || !!this.accounts?.ownerOf(name); }
+
+  lookupSecret(ak) { return this.credentials.get(ak) ?? this.trials?.secret(ak) ?? this.accounts?.secret(ak) ?? null; }
 
   clientIp(req) {
     return String(req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
@@ -896,11 +912,146 @@ export class Spool {
       events: this.events.slice(-12).map((e) => ({ t: e.t, type: e.type, size: e.size ?? e.bytes ?? null, sealed: e.sealed ?? null, objects: e.objects ?? null })),
       demo: this.demoKey || null,
       trials: this.trials ? { quotaMiB: Math.round(this.trials.quota / (1 << 20)), days: this.trials.days } : null,
+      hosted: this.accounts ? { freeGB: Math.round(this.accounts.freeBytes / 2 ** 30), usdtPerGBMonth: fromAtomic(this.accounts.price), topups: !!(this.x402 && this.settler) } : null,
       x402: this.x402 ? { bucket: this.x402.bucket, payTo: this.x402.payTo, usdtPerMiB: this.x402.perMiB, asset: 'USDT0', network: 'eip155:196', collecting: !!this.settler, settler: this.settler?.address || null, payments: this.catalog.payments || { collected: 0, atomic: '0', last: [] } } : null,
       uptime: Date.now() - this.started,
     };
     const b = Buffer.from(JSON.stringify(body));
     res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': b.length, 'Cache-Control': 'no-store' });
+    res.end(b);
+  }
+
+
+  /** Money and new accounts are backed up to TapeRelay right away, not on the next minute's checkpoint. */
+  backupSoon() {
+    if (!this.checkpoints) return;
+    this.catalog.save().then(() => this.checkpoints.maybeRun()).catch(() => {});
+  }
+
+  /** Read a small JSON body (sign-up, reports, account actions). */
+  async jsonBody(req, max = 16 * 1024) {
+    const chunks = []; let n = 0;
+    for await (const c of req) { n += c.length; if (n > max) throw new S3Error('EntityTooLarge', 'Request body too large.', 413); chunks.push(c); }
+    if (!n) return {};
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new S3Error('MalformedJSON', 'The body must be JSON.', 400); }
+  }
+
+  endpointFor(req) {
+    return this.publicUrl?.origin || `${req.headers['x-forwarded-proto'] || 'http'}://${String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim()}`;
+  }
+
+  /** POST /_spool/signup { bucket, public }: open a hosted account. No email, no wallet. Keys are shown once. */
+  async signup(req, res) {
+    if (!this.accounts) return this.sendJson(res, 404, { error: 'Hosted accounts are turned off on this gateway.' });
+    const body = await this.jsonBody(req);
+    if (body.terms !== true) return this.sendJson(res, 400, { error: 'Please accept the terms first.' });
+    try {
+      const a = this.accounts.create(this.clientIp(req), { bucket: String(body.bucket || '').trim().toLowerCase(), public: body.public === true });
+      this.note('account', { bucket: a.buckets[0] });
+      this.backupSoon();
+      return this.sendJson(res, 200, { account: a.id, accessKey: a.accessKey, secretKey: a.secretKey, buckets: a.buckets, endpoint: this.endpointFor(req), region: this.region, freeGB: Math.round(this.accounts.freeBytes / 2 ** 30) });
+    } catch (e) {
+      return this.sendJson(res, e.status || 500, { error: e.message });
+    }
+  }
+
+  /** POST /_spool/account/upgrade, signed with a test key: keep its bucket and files in a new hosted account. */
+  async upgradeTrial(req, res, who, trial) {
+    if (!this.accounts) return this.sendJson(res, 404, { error: 'Hosted accounts are turned off on this gateway.' });
+    const body = await this.jsonBody(req);
+    if (body.terms !== true) return this.sendJson(res, 400, { error: 'Please accept the terms first.' });
+    try {
+      const a = this.accounts.create(this.clientIp(req), { trial: { accessKey: who.accessKey, bucket: trial.bucket } });
+      this.note('account', { bucket: trial.bucket, upgraded: true });
+      this.backupSoon();
+      return this.sendJson(res, 200, { account: a.id, accessKey: a.accessKey, secretKey: a.secretKey, buckets: a.buckets, endpoint: this.endpointFor(req), region: this.region, freeGB: Math.round(this.accounts.freeBytes / 2 ** 30) });
+    } catch (e) {
+      return this.sendJson(res, e.status || 500, { error: e.message });
+    }
+  }
+
+  /** /_spool/account[...]: the signed-in account's page, its keys, and top-ups in USD₮0 on X Layer. */
+  async accountApi(req, res, rawPath, q, who, account) {
+    const send = (status, obj, headers) => this.sendJson(res, status, obj, headers);
+    if (rawPath === '/_spool/account' && req.method === 'GET') return send(200, this.accounts.view(account, who.accessKey));
+    if (rawPath === '/_spool/account/keys' && req.method === 'POST') {
+      const body = await this.jsonBody(req);
+      try { const k = this.accounts.addKey(account, body.label || ''); return send(200, k); } catch (e) { return send(e.status || 500, { error: e.message }); }
+    }
+    if (rawPath === '/_spool/account/keys' && req.method === 'DELETE') {
+      try { this.accounts.removeKey(account, q.get('accessKey'), who.accessKey); return send(200, { ok: true }); } catch (e) { return send(e.status || 500, { error: e.message }); }
+    }
+    if (rawPath === '/_spool/account/topup' && req.method === 'POST') return this.topup(req, res, q, account);
+    req.resume();
+    return send(404, { error: 'not found' });
+  }
+
+  /**
+   * POST /_spool/account/topup?amount=5 (signed with the account's key). Without X-PAYMENT it answers 402 with what to
+   * sign; with a signed USD₮0 authorization it collects the payment on X Layer first, then adds it to the balance.
+   */
+  async topup(req, res, q, account) {
+    req.resume();
+    if (!this.x402 || !this.settler) return this.sendJson(res, 400, { error: 'Top-ups are not open on this gateway yet.' });
+    const atomic = toAtomic(q.get('amount') || '');
+    if (atomic === null || atomic < 100_000n || atomic > 1_000_000_000n) return this.sendJson(res, 400, { error: 'Top up between 0.10 and 1000 USD₮0.' });
+    const resource = `${this.endpointFor(req)}/_spool/account/topup`;
+    const requirement = { ...this.x402.requirement(resource, 0), amount: atomic.toString(), maxAmountRequired: atomic.toString(), mimeType: 'application/json', description: `Add ${fromAtomic(atomic)} USD₮0 to a Spool hosted account` };
+    const challenge = (error) => ({ x402Version: 2, error, accepts: [requirement] });
+    const header = req.headers['x-payment'];
+    if (!header) return this.sendJson(res, 402, challenge('X-PAYMENT header is required'));
+    let payment;
+    try { payment = await this.x402.verify(header, requirement); } catch (e) { return this.sendJson(res, 402, challenge(e.message)); }
+    if (payment.payer === String(this.x402.payTo).toLowerCase()) return this.sendJson(res, 402, challenge('this wallet is the one being paid; pay from a different wallet'));
+    if (BigInt(payment.value) !== atomic) return this.sendJson(res, 402, challenge('the signed amount does not match the top-up'));
+    let settlement;
+    const auth = payment.payload?.payload || {};
+    try { settlement = await this.settler.settle(auth.authorization, auth.signature); }
+    catch (e) { return this.sendJson(res, 402, challenge(`payment could not be collected: ${e.message}`)); }
+    this.accounts.credit(account, atomic, { transaction: settlement.transaction, payer: payment.payer });
+    const c = (this.catalog.payments ??= { collected: 0, atomic: '0', last: [] });
+    c.collected++; c.atomic = (BigInt(c.atomic) + atomic).toString();
+    c.last.push({ t: Date.now(), amount: atomic.toString(), payer: payment.payer, transaction: settlement.transaction, kind: 'topup' }); c.last = c.last.slice(-20);
+    this.catalog.save();
+    this.note('topup', { amount: atomic.toString(), transaction: settlement.transaction });
+    this.backupSoon();
+    await this.x402.record({ topup: account.id, payer: payment.payer, amount: payment.value, nonce: payment.nonce, settlement });
+    return this.sendJson(res, 200, { ok: true, transaction: settlement.transaction, block: settlement.block, balance: fromAtomic(account.balance) },
+      { 'X-PAYMENT-RESPONSE': Buffer.from(JSON.stringify({ success: true, network: 'eip155:196', payer: payment.payer, transaction: settlement.transaction })).toString('base64') });
+  }
+
+  /** POST /_spool/report { bucket, key, reason, contact }: anyone can flag a public file for the owner to look at. */
+  async report(req, res) {
+    const body = await this.jsonBody(req, 8 * 1024);
+    const ip = this.clientIp(req), now = Date.now();
+    this.reportTimes ??= new Map();
+    const times = (this.reportTimes.get(ip) || []).filter((t) => now - t < 3_600_000);
+    if (times.length >= 10) return this.sendJson(res, 429, { error: 'Too many reports from you this hour. Please try again later.' });
+    const reason = String(body.reason || '').trim().slice(0, 1000);
+    if (!reason) return this.sendJson(res, 400, { error: 'Tell us what is wrong with the file.' });
+    times.push(now); this.reportTimes.set(ip, times);
+    this.catalog.reports.push({ t: now, bucket: String(body.bucket || '').slice(0, 63), key: String(body.key || '').slice(0, 1024), link: String(body.link || '').slice(0, 500), reason, contact: String(body.contact || '').slice(0, 200) });
+    if (this.catalog.reports.length > 300) this.catalog.reports.splice(0, this.catalog.reports.length - 300);
+    this.catalog.save();
+    this.note('report', {});
+    return this.sendJson(res, 200, { ok: true });
+  }
+
+  /** Owner only: remove a file (or a whole bucket's files) that broke the rules, and release its data on TapeRelay. */
+  async takedown(bucket, key, reason) {
+    const b = this.needBucket(bucket);
+    const keys = key ? [key] : [...b.objects.keys()];
+    const freed = [];
+    for (const k of keys) if (b.objects.has(k)) freed.push(...(this.catalog.removeEntry(bucket, k)?.freed || []));
+    if (freed.length) this.scheduleRelease(freed);
+    this.note('takedown', { bucket, objects: keys.length, reason: reason.slice(0, 200) });
+    this.catalog.save();
+    return { ok: true, removed: keys.length };
+  }
+
+  sendJson(res, status, obj, headers = {}) {
+    const b = Buffer.from(JSON.stringify(obj));
+    res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': b.length, 'Cache-Control': 'no-store', ...headers });
     res.end(b);
   }
 
@@ -916,12 +1067,30 @@ export class Spool {
     }
     const q = new URLSearchParams(rawQuery);
     if (trial) {
+      if (rawPath === '/_spool/account/upgrade' && req.method === 'POST') return this.upgradeTrial(req, res, who, trial);
       const allowed = rawPath === '/_spool/status' || (rawPath === '/_spool/object' && q.get('bucket') === trial.bucket);
       if (!allowed) throw new S3Error('AccessDenied', 'Test keys can browse their own bucket. Share links, repairs and sweeps need a full account.', 403);
     }
+    const account = trial ? null : this.accounts?.byKey(who.accessKey) || null;
+    if (account) {
+      if (account.suspended) throw new S3Error('AccountProblem', 'This account is suspended. Contact the gateway owner.', 403);
+      if (rawPath === '/_spool/account' || rawPath.startsWith('/_spool/account/')) return await this.accountApi(req, res, rawPath, q, who, account);
+      const mine = account.buckets.includes(q.get('bucket'));
+      const allowed = rawPath === '/_spool/status' || ((rawPath === '/_spool/object' || rawPath === '/_spool/share') && mine);
+      if (!allowed) throw new S3Error('AccessDenied', 'Your keys can use your own buckets. Repairs, sweeps and publishing are run by the gateway owner.', 403);
+    }
     const ro = !!this.readOnlyKeys?.has(who.accessKey);
+    const isOwner = !trial && !account && !ro;
+    if (rawPath === '/_spool/takedown' && req.method === 'POST') {
+      if (!isOwner) throw new S3Error('AccessDenied', 'Only the gateway owner can take files down.', 403);
+      return send(200, await this.takedown(q.get('bucket'), q.get('key'), q.get('reason') || ''));
+    }
+    if (rawPath === '/_spool/reports') {
+      if (!isOwner) throw new S3Error('AccessDenied', 'Only the gateway owner can read reports.', 403);
+      return send(200, { reports: this.catalog.reports.slice(-100).reverse() });
+    }
     if (rawPath === '/_spool/object') {
-      if (ro && this.isTrialBucket(q.get('bucket'))) throw new S3Error('NoSuchBucket', 'The specified bucket does not exist', 404);
+      if (ro && this.isScopedBucket(q.get('bucket'))) throw new S3Error('NoSuchBucket', 'The specified bucket does not exist', 404);
       const b = this.needBucket(q.get('bucket'));
       const e = b.objects.get(q.get('key'));
       if (!e) throw notFoundKey(q.get('key'));
@@ -1024,6 +1193,19 @@ export class Spool {
         if (first) await Promise.race([p, new Promise((r) => setTimeout(r, 3000))]);
       }
       const usage = this.usageCache.value;
+      if (account) {
+        const names = account.buckets;
+        return send(200, {
+          name: 'spool', version: '0.1.0', readOnly: false, uptime: Date.now() - this.started, backend: this.backend.describe(),
+          catalog: { buckets: names.length, objects: names.reduce((n, b) => n + (this.catalog.bucket(b)?.objects.size || 0), 0), bytes: this.accounts.used(account), storedObjects: names.reduce((n, b) => n + [...(this.catalog.bucket(b)?.objects.values() || [])].reduce((m, e) => m + e.objects.length, 0), 0) },
+          usage: {}, events: this.events.filter((e) => names.includes(e.bucket)).slice(-50),
+          checkpoint: this.checkpoints ? { latest: this.checkpoints.latest(), restoredFrom: this.checkpoints.restoredFrom, error: this.checkpoints.lastError } : null,
+          keeper: this.keeper ? this.keeper.last : null,
+          buckets: names.map((n) => ({ name: n, policy: this.catalog.bucket(n)?.policy || 'private', objects: this.catalog.bucket(n)?.objects.size || 0 })),
+          account: this.accounts.view(account, who.accessKey),
+          topups: !!(this.x402 && this.settler),
+        });
+      }
       if (trial) {
         const b = this.catalog.bucket(trial.bucket);
         return send(200, {
@@ -1034,14 +1216,16 @@ export class Spool {
           keeper: this.keeper ? this.keeper.last : null,
           buckets: [{ name: trial.bucket, policy: 'private', objects: b?.objects.size || 0 }],
           trial: { bucket: trial.bucket, quota: trial.quota, used: this.catalog.bucketBytes(trial.bucket), expires: trial.expires },
+          hosted: this.accounts ? { freeGB: Math.round(this.accounts.freeBytes / 2 ** 30) } : null,
         });
       }
       return send(200, {
         name: 'spool', version: '0.1.0', readOnly: !!this.readOnlyKeys?.has(who.accessKey), uptime: Date.now() - this.started, backend: this.backend.describe(),
-        catalog: this.catalog.stats(), usage, events: (ro ? this.events.filter((e) => !this.isTrialBucket(e.bucket)) : this.events).slice(-50),
+        catalog: this.catalog.stats(), usage, events: (ro ? this.events.filter((e) => !this.isScopedBucket(e.bucket)) : this.events).slice(-50),
         checkpoint: this.checkpoints ? { latest: this.checkpoints.latest(), restoredFrom: this.checkpoints.restoredFrom, error: this.checkpoints.lastError } : null,
         keeper: this.keeper ? this.keeper.last : null,
-        buckets: [...this.catalog.buckets.entries()].filter(([n]) => !(ro && this.isTrialBucket(n))).map(([n, b]) => ({ name: n, policy: b.policy, objects: b.objects.size })),
+        buckets: [...this.catalog.buckets.entries()].filter(([n]) => !(ro && this.isScopedBucket(n))).map(([n, b]) => ({ name: n, policy: b.policy, objects: b.objects.size, account: ro ? undefined : this.accounts?.ownerOf(n)?.id })),
+        ...(isOwner ? { owner: true, accounts: this.accounts ? { count: this.catalog.accounts.size, stored: [...this.catalog.accounts.values()].reduce((n, a) => n + this.accounts.used(a), 0), topups: [...this.catalog.accounts.values()].reduce((n, a) => n + a.topups.length, 0) } : null, reports: this.catalog.reports.slice(-20).reverse() } : {}),
       });
     }
     return send(404, { error: 'not found' });

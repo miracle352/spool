@@ -142,6 +142,13 @@ if (spool.trials) {
   setInterval(() => spool.expireTrials(), 10 * 60_000).unref();
   spool.expireTrials();
 }
+const { Accounts } = await import('./accounts.js');
+spool.accounts = Accounts.fromEnv(catalog);
+if (spool.accounts) {
+  console.log(`Hosted accounts on: ${Math.round(spool.accounts.freeBytes / 2 ** 30)} GB free each (SPOOL_HOSTED=off to disable)`);
+  // Storage above the free allowance is charged from each account's balance, a little every hour.
+  setInterval(() => spool.accounts.bill(), 60 * 60_000).unref();
+}
 const { X402 } = await import('./x402.js');
 spool.x402 = X402.fromEnv(dataDir);
 if (spool.x402) {

@@ -11,6 +11,8 @@ export class Catalog {
     this.refs = new Map();    // object hash -> count
     this.uploads = new Map(); // uploadId -> { bucket, key, created, meta, parts: Map }
     this.trials = new Map();  // accessKey -> { secretKey, bucket, quota, created, expires } (self-serve test keys)
+    this.accounts = new Map(); // account id -> hosted account (see accounts.js)
+    this.reports = [];        // reports about public files: { t, bucket, key, reason, contact }
     this.policy = null;       // { circuits, id, processor, tx } of the upload rule taped out on X Layer
     this.events = [];         // recent activity shown in the console, kept across restarts
     this.decisions = null;    // the chained log of upload decisions (see decisions.js)
@@ -22,7 +24,7 @@ export class Catalog {
 
   /** Forget everything in memory, so load() can read a newer copy in place. */
   reset() {
-    this.buckets.clear(); this.refs.clear(); this.uploads.clear(); this.trials.clear();
+    this.buckets.clear(); this.refs.clear(); this.uploads.clear(); this.trials.clear(); this.accounts.clear(); this.reports = [];
     this.policy = null; this.decisions = null; this.payments = null;
   }
 
@@ -33,6 +35,8 @@ export class Catalog {
         this.buckets.set(name, { created: b.created, policy: b.policy || 'private', objects: new Map(Object.entries(b.objects || {})) });
       }
       for (const [ak, t] of Object.entries(data.trials || {})) this.trials.set(ak, t);
+      for (const [id, a] of Object.entries(data.accounts || {})) this.accounts.set(id, a);
+      if (Array.isArray(data.reports)) this.reports = data.reports.slice(-300);
       this.policy = data.policy || null;
       if (data.decisions?.entries) this.decisions = data.decisions;
       if (data.payments) this.payments = data.payments;
@@ -69,7 +73,7 @@ export class Catalog {
     for (const [name, b] of this.buckets) buckets[name] = { created: b.created, policy: b.policy, objects: Object.fromEntries(b.objects) };
     const uploads = {};
     for (const [id, u] of this.uploads) uploads[id] = { ...u, parts: Object.fromEntries(u.parts) };
-    return { v: 1, savedAt: Date.now(), buckets, uploads, trials: Object.fromEntries(this.trials), policy: this.policy, events: this.events.slice(-200), decisions: this.decisions, payments: this.payments };
+    return { v: 1, savedAt: Date.now(), buckets, uploads, trials: Object.fromEntries(this.trials), accounts: Object.fromEntries(this.accounts), reports: this.reports.slice(-300), policy: this.policy, events: this.events.slice(-200), decisions: this.decisions, payments: this.payments };
   }
 
   /** Debounced atomic save. */
